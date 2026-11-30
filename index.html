@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#12382f" />
+    <title>Fieldhouse | Waiver Wire</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Fieldhouse home">
+        <span class="brand-mark" aria-hidden="true">F</span>
+        <span>FIELDHOUSE<span class="brand-sub">PLAYER INTELLIGENCE</span></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a class="nav-link active" href="#players" aria-current="page">Waiver wire</a>
+        <a class="nav-link" href="#trending">Trending</a>
+      </nav>
+      <div class="season-pill"><span class="live-dot"></span> 2026 SEASON <span class="season-divider">/</span> WEEK 10</div>
+    </header>
+
+    <main id="top" class="workspace">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">FANTASY FOOTBALL <span> / </span> PLAYER POOL</p>
+          <h1>Waiver wire</h1>
+          <p class="heading-copy">Find your next pickup by position, modeled injury likelihood, and player interest.</p>
+        </div>
+        <div class="model-status"><span class="status-square"></span><span><strong>DEMO MODEL</strong><small>Not connected to live predictions</small></span></div>
+      </section>
+
+      <div class="demo-notice" role="note">
+        <span class="notice-icon" aria-hidden="true">i</span>
+        <p><strong>Sample dashboard.</strong> Player likelihoods and view counts are illustrative only; no live injury model or player-view analytics are connected.</p>
+      </div>
+
+      <section class="summary-strip" aria-label="Player pool summary">
+        <article class="summary-item">
+          <span class="summary-label">PLAYERS TRACKED</span>
+          <strong id="players-count">--</strong>
+          <span class="summary-foot">in this sample pool</span>
+        </article>
+        <article class="summary-item trend-summary">
+          <span class="summary-label">ABOVE VIEW BASELINE</span>
+          <strong id="trending-count">--</strong>
+          <span class="summary-foot">over the selected window</span>
+        </article>
+        <article class="summary-item">
+          <span class="summary-label">POOL AVG. LIKELIHOOD</span>
+          <strong id="average-risk">--</strong>
+          <span class="summary-foot">illustrative model output</span>
+        </article>
+        <div class="summary-aside"><span class="summary-aside-mark">↗</span><span>Interest is measured against each player's recent baseline.</span></div>
+      </section>
+
+      <section id="players" class="wire-section" aria-labelledby="wire-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PLAYER POOL</p>
+            <h2 id="wire-title">Available players</h2>
+          </div>
+          <div class="scope-switch" role="group" aria-label="Player list">
+            <button type="button" class="scope-button selected" data-scope="all" aria-pressed="true">All players</button>
+            <button type="button" class="scope-button" data-scope="watchlist" aria-pressed="false">Watchlist <span id="watchlist-count">0</span></button>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="position-filter" role="group" aria-label="Filter by position">
+            <button class="position-chip selected" type="button" data-position="ALL" aria-pressed="true">All</button>
+            <button class="position-chip" type="button" data-position="QB" aria-pressed="false">QB</button>
+            <button class="position-chip" type="button" data-position="RB" aria-pressed="false">RB</button>
+            <button class="position-chip" type="button" data-position="WR" aria-pressed="false">WR</button>
+            <button class="position-chip" type="button" data-position="TE" aria-pressed="false">TE</button>
+          </div>
+          <label class="search-box">
+            <span class="search-icon" aria-hidden="true"></span>
+            <span class="sr-only">Search players or teams</span>
+            <input id="player-search" type="search" placeholder="Player or team" autocomplete="off" />
+          </label>
+          <label class="sort-control"><span>Sort by</span>
+            <select id="sort-select" aria-label="Sort players">
+              <option value="trending">Trending</option>
+              <option value="risk-high">Likelihood: high to low</option>
+              <option value="risk-low">Likelihood: low to high</option>
+              <option value="views">Most viewed</option>
+              <option value="name">Player name</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="table-meta"><span id="result-count">0 players</span><div class="period-control" role="group" aria-label="View trend period"><span>VIEW TREND</span><button type="button" data-period="7" aria-pressed="false">7D</button><button type="button" class="selected" data-period="14" aria-pressed="true">14D</button></div></div>
+
+        <div class="table-scroll">
+          <table class="player-table">
+            <thead><tr><th scope="col">PLAYER</th><th scope="col">POS / TEAM</th><th scope="col">INJURY LIKELIHOOD <span class="th-info" title="Illustrative likelihood only">i</span></th><th scope="col">VIEWS <span id="views-period-label">14D</span></th><th scope="col">VS. BASELINE</th><th scope="col"><span class="sr-only">Watchlist</span></th></tr></thead>
+            <tbody id="player-rows"></tbody>
+          </table>
+          <div id="empty-state" class="empty-state" hidden>No players match these filters.</div>
+        </div>
+        <p class="table-footnote">Likelihood values are demo placeholders, not medical advice or real player assessments.</p>
+      </section>
+
+      <aside id="trending" class="trending-section" aria-labelledby="trending-title">
+        <div class="trending-heading">
+          <div><p class="eyebrow">ATTENTION TRACKER <span class="trending-period">14D</span></p><h2 id="trending-title">Trending players</h2></div>
+          <span class="trend-arrow" aria-hidden="true">↗</span>
+        </div>
+        <p class="trending-intro">Most viewed above their recent average. A signal of interest, not a performance or health indicator.</p>
+        <ol id="trending-list" class="trending-list"></ol>
+        <div class="baseline-note"><span class="baseline-line"></span><span>Compared with the previous 28-day average, normalized to the selected period.</span></div>
+      </aside>
+    </main>
+
+    <footer class="page-footer"><span>FIELDHOUSE <span class="footer-dot">/</span> DEMO EXPERIENCE</span><span>Sample figures only. Predictions require a connected model and validated data.</span></footer>
+  </body>
+</html>
