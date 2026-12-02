@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NFL Injury Risk Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Per-game NFL injury risk models, 2016-2025, season-validated.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=VT323&display=swap">
+<style>
+/* Layout: one continuous-feed printout. Light = green-bar paper with tractor holes; dark = amber CRT. */
+:root {
+  --paper: #f7f5ee; --band: #e5eedd; --ink: #1c1e19; --ink-2: #474c43; --muted: #6c7266;
+  --rule: #1c1e19; --hole: #dedbcf; --accent: #c4321f; --hi: #fff3a8;
+  --s-base: #8a62a8; --s-lr: #2f8a55; --s-rf: #2b6cb0; --s-xgb: #c4321f;
+  --f-display: "VT323", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --f-body: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --lh: 1.6rem;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #14110c; --band: #19150e; --ink: #ffb44a; --ink-2: #d79a45; --muted: #a47d42;
+  --rule: #ffb44a; --hole: #0c0a07; --accent: #e2643f; --hi: #3a2a10;
+  --s-base: #a77fc0; --s-lr: #4aa66a; --s-rf: #3f95cc; --s-xgb: #e2643f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #14110c; --band: #19150e; --ink: #ffb44a; --ink-2: #d79a45; --muted: #a47d42;
+  --rule: #ffb44a; --hole: #0c0a07; --accent: #e2643f; --hi: #3a2a10;
+  --s-base: #a77fc0; --s-lr: #4aa66a; --s-rf: #3f95cc; --s-xgb: #e2643f; color-scheme: dark }
+
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 14px/var(--lh) var(--f-body); font-variant-numeric: tabular-nums;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+::selection { background: var(--ink); color: var(--paper) }
+a { color: inherit; text-decoration: underline; text-underline-offset: 3px }
+a:hover { background: var(--ink); color: var(--paper); text-decoration: none }
+a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+.sheet {
+  position: relative; max-width: 1000px; margin: 0 auto; padding-block: 28px 56px; padding-inline: 56px;
+  background: repeating-linear-gradient(to bottom, var(--band) 0, var(--band) calc(var(--lh) * 3),
+      transparent calc(var(--lh) * 3), transparent calc(var(--lh) * 6));
+  border-inline: 2px dashed var(--muted);
+}
+.sheet::before, .sheet::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40px;
+  background: radial-gradient(circle at 20px 20px, var(--hole) 0 7px, transparent 8px) 0 0 / 40px 40px repeat-y }
+.sheet::before { left: 0 } .sheet::after { right: 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet { background: none; border-color: var(--hi) } }
+:root[data-theme="dark"] .sheet { background: none; border-color: var(--hi) }
+@media (max-width: 640px) { .sheet { padding-inline: 0; border: 0 } .sheet::before, .sheet::after { display: none } }
+
+.banner { display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: space-between; border-block: 2px solid var(--rule);
+  padding-block: 4px; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; color: var(--ink-2) }
+h1 { font: 400 clamp(56px, 13vw, 120px)/.86 var(--f-display); margin: 28px 0 10px; text-transform: uppercase }
+h1 .cur { display: inline-block; width: .5em; height: .72em; background: var(--accent); margin-left: .08em; animation: blink 1.1s steps(1) infinite }
+@keyframes blink { 50% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { h1 .cur { animation: none } }
+.lede { font-size: 15px; margin: 0; color: var(--ink-2) }
+
+.readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 2px solid var(--rule); margin-block: 22px }
+.readout > div { padding: 10px 14px 12px; border-left: 2px solid var(--rule); min-width: 0; background: var(--paper) }
+.readout > div:first-child { border-left: 0 }
+.readout .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2) }
+.readout .v { font: 400 52px/1 var(--f-display); margin-top: 6px }
+.readout .v.acc { color: var(--accent) }
+.readout .d { font-size: 12px; color: var(--ink-2); line-height: 1.35; margin-top: 4px }
+@media (max-width: 760px) { .readout { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .readout > div:nth-child(3) { border-left: 0 } .readout > div:nth-child(n+3) { border-top: 2px solid var(--rule) } }
+
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px }
+nav.toc a { text-decoration: none } nav.toc a::before { content: "["; color: var(--muted) } nav.toc a::after { content: "]"; color: var(--muted) }
+
+section { margin-top: 52px }
+h2 { font: 500 15px/1.4 var(--f-body); margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--rule);
+  display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline }
+h2 .ps { color: var(--muted) } h2 .cmd { font-weight: 700 }
+h2 .sec { margin-left: auto; font-size: 11px; letter-spacing: .12em; color: var(--ink-2); text-transform: uppercase }
+h3 { font: 700 12px/1.4 var(--f-body); text-transform: uppercase; letter-spacing: .1em; margin: 26px 0 8px; color: var(--ink-2) }
+.cap { color: var(--muted); font-size: 12px; margin: 6px 0 0; line-height: 1.5 }
+.cap b { color: var(--ink-2) }
+
+/* key = value spec block */
+.spec { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 18px; border: 2px solid var(--rule);
+  padding: 10px 14px; background: var(--paper); font-size: 13px; margin: 0 }
+.spec dt { color: var(--ink-2); text-transform: uppercase; font-size: 11px; letter-spacing: .1em; padding-top: 2px }
+.spec dd { margin: 0; min-width: 0 }
+@media (max-width: 520px) { .spec { grid-template-columns: minmax(0, 1fr) } .spec dd { margin-bottom: 6px } }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px }
+@media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr) } }
+
+.tbl-wrap { overflow-x: auto; border: 2px solid var(--rule); background: var(--paper) }
+table { border-collapse: collapse; width: 100%; font-size: 13px }
+th, td { text-align: left; padding: 5px 10px; border-bottom: 1px dashed var(--muted); white-space: nowrap }
+th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); font-weight: 500; border-bottom: 2px solid var(--rule) }
+td.num, th.num { text-align: right }
+tr:last-child td { border-bottom: 0 }
+tr.best td { font-weight: 700 }
+.mutedrow td { color: var(--muted) }
+.sw { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 8px }
+mark { background: var(--hi); color: inherit; padding: 0 2px }
+/* sample data: raw dataframe dump */
+table.df { font-size: 12px }
+table.df th { text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--ink) }
+table.df td.idx, table.df th.idx { color: var(--muted); border-right: 1px dashed var(--muted) }
+table.df td.na { color: var(--muted) }
+table.df tr.pos td { background: var(--hi) }
+table.df td.y1 { color: var(--accent); font-weight: 700 }
+table.df th .grp { display: block; font-weight: 400; color: var(--muted); font-size: 10px }
+
+.bars { font-size: 13px; line-height: 1.55; border: 2px solid var(--rule); padding: 10px 12px; background: var(--paper); overflow-x: auto }
+.bar-row { display: grid; grid-template-columns: var(--lab, 16ch) minmax(0, 1fr) 7ch 11ch; gap: 0 10px; white-space: nowrap; cursor: default }
+.bar-row:hover { background: var(--hi) }
+.bar-row .b { overflow: hidden; letter-spacing: -.02em }
+.bar-row .b i { font-style: normal; color: var(--muted) }
+.bar-row.acc .b { color: var(--accent) }
+.bar-row .r { text-align: right } .bar-row .n { text-align: right; color: var(--muted) }
+.bar-head { color: var(--ink-2); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px dashed var(--muted); margin-bottom: 4px }
+@media (max-width: 520px) { .bar-row { grid-template-columns: var(--lab-sm, 11ch) minmax(0, 1fr) 6ch } .bar-row .n { display: none } }
+.pred .bar-row { grid-template-columns: 4ch 30ch minmax(0, 1fr) 9ch }
+.pred .bar-row .chk { color: var(--ink-2) }
+.pred .bar-row.off { color: var(--muted) }
+@media (max-width: 760px) { .pred .bar-row { grid-template-columns: 4ch minmax(0, 1fr) 9ch } .pred .bar-row .b { grid-column: 2 / 4; grid-row: 2 } }
+
+.chart { border: 2px solid var(--rule); background: var(--paper); padding: 8px 8px 4px; position: relative }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible }
+.chart text { font-family: var(--f-body); font-size: 11px; fill: var(--ink-2) }
+.chart .grid line { stroke: var(--muted); stroke-opacity: .35; stroke-dasharray: 2 4 }
+.chart .axis line { stroke: var(--rule); stroke-width: 1.5 }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; padding: 4px 4px 8px }
+.legend span { display: inline-flex; align-items: center; white-space: nowrap }
+.tip { position: absolute; pointer-events: none; border: 2px solid var(--rule); background: var(--paper); padding: 6px 9px;
+  font-size: 12px; line-height: 1.45; min-width: 190px; z-index: 2; box-shadow: 4px 4px 0 var(--rule) }
+
+ul.lim { list-style: none; padding: 0; margin: 0; font-size: 13px; border: 2px solid var(--rule); background: var(--paper) }
+ul.lim li { display: grid; grid-template-columns: 5ch minmax(0, 1fr); padding: 5px 12px; border-bottom: 1px dashed var(--muted) }
+ul.lim li:last-child { border-bottom: 0 }
+ul.lim li span:first-child { color: var(--accent); font-weight: 700 }
+footer { margin-top: 56px; border-top: 2px solid var(--rule); padding-top: 10px; font-size: 12px; color: var(--ink-2);
+  display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between }
+</style>
+</head>
+<body>
+
+
+<div class="sheet">
+  <div class="banner"><span>Job INJ-RISK.02</span><span>Run 2026-12-02</span><span>NFL 2016–2025</span><span>Status: complete</span></div>
+
+  <h1>NFL Injury<br>Risk<span class="cur" aria-hidden="true"></span></h1>
+  <p class="lede">P(new injury | player, game), known at kickoff · 237,776 player-games · 7,320 injuries</p>
+
+  <div class="readout" role="list">
+    <div role="listitem"><div class="k">Best PR-AUC</div><div class="v acc">0.050</div><div class="d">Logistic Regression</div></div>
+    <div role="listitem"><div class="k">vs baseline</div><div class="v">1.36×</div><div class="d">baseline 0.037</div></div>
+    <div role="listitem"><div class="k">Recall @ top 10%</div><div class="v">20%</div><div class="d">of injuries caught</div></div>
+    <div role="listitem"><div class="k">Base rate</div><div class="v">3.2%</div><div class="d">per player-game</div></div>
+  </div>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#spec">spec</a><a href="#sample">sample</a><a href="#predictors">predictors</a><a href="#results">results</a><a href="#signals">signals</a><a href="#limits">limits</a>
+  </nav>
+
+  <section id="spec">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">cat spec.txt</span><span class="sec">§1 problem</span></h2>
+    <dl class="spec">
+      <dt>row</dt><dd>player × game, ≥1 snap</dd>
+      <dt>target</dt><dd>Out/Doubtful next game (new injury) or placed on IR</dd>
+      <dt>features</dt><dd>pre-kickoff only · 19/22 predictors · 38 columns</dd>
+      <dt>split</dt><dd>tune 2019–20 · test 2021–2025, each season trained on prior seasons</dd>
+      <dt>metric</dt><dd>PR-AUC · recall &amp; precision when flagging top 10%</dd>
+      <dt>source</dt><dd><a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>: injury reports, snap counts, weekly rosters, schedules, players, contracts</dd>
+    </dl>
+  </section>
+
+  <section id="sample">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">head player_games.parquet</span><span class="sec">§2 data</span></h2>
+    <div class="tbl-wrap"><table class="df" id="sample-tbl"></table></div>
+    <p class="cap">12 of 237,776 rows · 22 of 46 columns · highlighted = injured · #n = predictor</p>
+  </section>
+
+  <section id="predictors">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">./features --check 22</span><span class="sec">§3 predictors</span></h2>
+    <div class="bars pred" id="pred"></div>
+    <p class="cap">Δ = drop in XGBoost test PR-AUC when the predictor is shuffled. Hover for columns.</p>
+  </section>
+
+  <section id="results">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">./evaluate --test 2021..2025</span><span class="sec">§4 results</span></h2>
+    <div class="tbl-wrap"><table id="leader"></table></div>
+    <p class="cap">Classifier CIs overlap: statistically tied. All beat baseline. n = 125,090 test player-games.</p>
+
+    <h3>Precision–recall · pooled test seasons</h3>
+    <div class="chart" id="prc"></div>
+
+    <h3>PR-AUC by season</h3>
+    <div class="tbl-wrap"><table id="seasons"></table></div>
+
+    <h3>Observed injury rate by XGBoost risk tier</h3>
+    <div class="bars" id="deciles" style="--lab:14ch;--lab-sm:9ch"></div>
+  </section>
+
+  <section id="signals">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">./describe --by factor</span><span class="sec">§5 raw rates</span></h2>
+    <div class="cols">
+      <div><h3>Injury report</h3><div class="bars" id="eda-report" style="--lab:20ch;--lab-sm:13ch"></div></div>
+      <div><h3>Position</h3><div class="bars" id="eda-pos" style="--lab:6ch;--lab-sm:5ch"></div></div>
+      <div><h3>Age</h3><div class="bars" id="eda-age" style="--lab:8ch;--lab-sm:7ch"></div></div>
+      <div><h3>Rest days</h3><div class="bars" id="eda-rest" style="--lab:11ch;--lab-sm:10ch"></div></div>
+      <div><h3>Surface</h3><div class="bars" id="eda-surf" style="--lab:8ch;--lab-sm:7ch"></div></div>
+      <div><h3>Game type</h3><div class="bars" id="eda-gt" style="--lab:10ch;--lab-sm:9ch"></div></div>
+    </div>
+    <h3>Injury type</h3>
+    <div class="bars" id="eda-body" style="--lab:28ch;--lab-sm:14ch"></div>
+  </section>
+
+  <section id="limits">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">cat KNOWN_ISSUES</span><span class="sec">§6 limits</span></h2>
+    <ul class="lim">
+      <li><span>E01</span><span>No data: relationship status, ethnicity, shoe model</span></li>
+      <li><span>E02</span><span>Label = reported injuries only; last game of each season unobserved</span></li>
+      <li><span>E03</span><span>Injury history starts 2009 (left-censored)</span></li>
+      <li><span>E04</span><span>Proxies: college → conference, usage → snap share, salary → contract APY</span></li>
+      <li><span>E05</span><span>§5 rates are raw, not adjusted</span></li>
+    </ul>
+  </section>
+
+  <footer><span>data: nflverse (CC-BY 4.0)</span><span>runtime 2 min · EOF</span></footer>
+</div>
+
+<script>
+const D = {"generated":"2026-12-02","protocol":{"first_season":2016,"val_seasons":[2019,2020],"test_seasons":[2021,2022,2023,2024,2025],"top_frac":0.1},"prevalence_test":0.031585258613798066,"n_test":125090,"injuries_test":3951,"models":{"baseline":{"name":"Baseline (position rate)","params":{},"pooled":{"pr_auc":0.036997447556433485,"pr_auc_ci":[0.03539464188628163,0.03856968208963608],"roc_auc":0.5565285734321583,"recall_top10":0.12908124525436598,"precision_top10":0.04077064513550244,"mean_season_pr_auc":0.036500697913886236},"per_season":[{"season":2021,"pr_auc":0.03564070443294534,"roc_auc":0.553174941718796,"recall_top10":0.12690355329949238,"precision_top10":0.04008016032064128,"prevalence":0.03158190052502906,"n":24951,"injuries":788},{"season":2022,"pr_auc":0.03651325247490696,"roc_auc":0.5529064452567503,"recall_top10":0.13762626262626262,"precision_top10":0.04379268782643632,"prevalence":0.03181872966132337,"n":24891,"injuries":792},{"season":2023,"pr_auc":0.03536221235053073,"roc_auc":0.5725338748778734,"recall_top10":0.1440329218106996,"precision_top10":0.041916167664670656,"prevalence":0.0291041200894283,"n":25048,"injuries":729},{"season":2024,"pr_auc":0.03517545058187189,"roc_auc":0.5559695310918571,"recall_top10":0.11963589076723016,"precision_top10":0.03663878932696137,"prevalence":0.030625248904818797,"n":25110,"injuries":769},{"season":2025,"pr_auc":0.03981186972917628,"roc_auc":0.5532348764684488,"recall_top10":0.11912943871706758,"precision_top10":0.04145077720207254,"prevalence":0.03479473893981666,"n":25090,"injuries":873}],"pr_curve":[[0.0,1.0],[0.0084,0.8509],[0.0168,0.7018],[0.0252,0.5527],[0.0336,0.4036],[0.042,0.2545],[0.0504,0.1054],[0.0588,0.0431],[0.0672,0.0426],[0.0756,0.0421],[0.084,0.0416],[0.0924,0.041],[0.1008,0.0405],[0.1092,0.0405],[0.1176,0.0404],[0.1261,0.0404],[0.1345,0.0403],[0.1429,0.0403],[0.1513,0.0402],[0.1597,0.0402],[0.1681,0.0402],[0.1765,0.0402],[0.1849,0.0402],[0.1933,0.0402],[0.2017,0.0402],[0.2101,0.04],[0.2185,0.0399],[0.2269,0.0398],[0.2353,0.0397],[0.2437,0.0395],[0.2521,0.0393],[0.2605,0.0391],[0.2689,0.0388],[0.2773,0.0386],[0.2857,0.0385],[0.2941,0.0384],[0.3025,0.0383],[0.3109,0.0382],[0.3193,0.0382],[0.3277,0.0382],[0.3361,0.0379],[0.3445,0.0377],[0.3529,0.0376],[0.3613,0.0375],[0.3697,0.0375],[0.3782,0.0375],[0.3866,0.0375],[0.395,0.0375],[0.4034,0.0374],[0.4118,0.0373],[0.4202,0.0373],[0.4286,0.0373],[0.437,0.0373],[0.4454,0.0373],[0.4538,0.0372],[0.4622,0.037],[0.4706,0.0369],[0.479,0.0368],[0.4874,0.0368],[0.4958,0.0368],[0.5042,0.0368],[0.5126,0.0368],[0.521,0.0368],[0.5294,0.0367],[0.5378,0.0365],[0.5462,0.0364],[0.5546,0.0363],[0.563,0.0362],[0.5714,0.0361],[0.5798,0.0361],[0.5882,0.036],[0.5966,0.036],[0.605,0.0359],[0.6134,0.0358],[0.6218,0.0358],[0.6303,0.0357],[0.6387,0.0357],[0.6471,0.0356],[0.6555,0.0356],[0.6639,0.0356],[0.6723,0.0355],[0.6807,0.0355],[0.6891,0.0354],[0.6975,0.0353],[0.7059,0.0352],[0.7143,0.0351],[0.7227,0.0351],[0.7311,0.035],[0.7395,0.035],[0.7479,0.0349],[0.7563,0.0348],[0.7647,0.0347],[0.7731,0.0347],[0.7815,0.0346],[0.7899,0.0346],[0.7983,0.0346],[0.8067,0.0346],[0.8151,0.0346],[0.8235,0.0345],[0.8319,0.0345],[0.8403,0.0345],[0.8487,0.0345],[0.8571,0.0344],[0.8655,0.0342],[0.8739,0.0341],[0.8824,0.034],[0.8908,0.0339],[0.8992,0.0339],[0.9076,0.0338],[0.916,0.0336],[0.9244,0.0335],[0.9328,0.0334],[0.9412,0.0334],[0.9496,0.0333],[0.958,0.0333],[0.9664,0.0332],[0.9748,0.0332],[0.9832,0.0332],[0.9916,0.0324],[1.0,0.0316]]},"logreg":{"name":"Logistic Regression","params":{"C":0.003},"pooled":{"pr_auc":0.050366326433168594,"pr_auc_ci":[0.04814694967388529,0.05307926608861176],"roc_auc":0.6258894837384305,"recall_top10":0.1961528726904581,"precision_top10":0.06195539211767528,"mean_season_pr_auc":0.051000728227353034},"per_season":[{"season":2021,"pr_auc":0.05283910872413368,"roc_auc":0.6334817612446432,"recall_top10":0.2017766497461929,"precision_top10":0.06372745490981964,"prevalence":0.03158190052502906,"n":24951,"injuries":788},{"season":2022,"pr_auc":0.051169691816062415,"roc_auc":0.6131105444251217,"recall_top10":0.1994949494949495,"precision_top10":0.06347930895942146,"prevalence":0.03181872966132337,"n":24891,"injuries":792},{"season":2023,"pr_auc":0.044602404770595905,"roc_auc":0.6245656511916851,"recall_top10":0.1906721536351166,"precision_top10":0.055489021956087826,"prevalence":0.0291041200894283,"n":25048,"injuries":729},{"season":2024,"pr_auc":0.04745698960152319,"roc_auc":0.6225046717827846,"recall_top10":0.17815344603381014,"precision_top10":0.054559936280366386,"prevalence":0.030625248904818797,"n":25110,"injuries":769},{"season":2025,"pr_auc":0.058935446224449975,"roc_auc":0.6348998632590843,"recall_top10":0.20847651775486828,"precision_top10":0.07253886010362694,"prevalence":0.03479473893981666,"n":25090,"injuries":873}],"pr_curve":[[0.0,0.1765],[0.0084,0.0875],[0.0168,0.0875],[0.0252,0.0875],[0.0336,0.0835],[0.042,0.0824],[0.0504,0.0803],[0.0588,0.0803],[0.0672,0.0802],[0.0756,0.0787],[0.084,0.0749],[0.0924,0.0704],[0.1008,0.0694],[0.1092,0.0688],[0.1176,0.0682],[0.1261,0.0681],[0.1345,0.0673],[0.1429,0.0665],[0.1513,0.0652],[0.1597,0.0644],[0.1681,0.0633],[0.1765,0.063],[0.1849,0.0622],[0.1933,0.0617],[0.2017,0.0614],[0.2101,0.0611],[0.2185,0.0602],[0.2269,0.0595],[0.2353,0.0587],[0.2437,0.0582],[0.2521,0.0573],[0.2605,0.0567],[0.2689,0.0562],[0.2773,0.056],[0.2857,0.0556],[0.2941,0.0545],[0.3025,0.0542],[0.3109,0.0541],[0.3193,0.0536],[0.3277,0.0535],[0.3361,0.0531],[0.3445,0.053],[0.3529,0.0523],[0.3613,0.052],[0.3697,0.0517],[0.3782,0.0515],[0.3866,0.0505],[0.395,0.0498],[0.4034,0.0497],[0.4118,0.0493],[0.4202,0.0491],[0.4286,0.049],[0.437,0.0486],[0.4454,0.0484],[0.4538,0.0484],[0.4622,0.0483],[0.4706,0.0481],[0.479,0.0478],[0.4874,0.0475],[0.4958,0.0469],[0.5042,0.0467],[0.5126,0.0464],[0.521,0.0462],[0.5294,0.0458],[0.5378,0.0455],[0.5462,0.0454],[0.5546,0.0452],[0.563,0.045],[0.5714,0.0449],[0.5798,0.0445],[0.5882,0.0442],[0.5966,0.0438],[0.605,0.0436],[0.6134,0.0435],[0.6218,0.0432],[0.6303,0.0429],[0.6387,0.0427],[0.6471,0.0426],[0.6555,0.0422],[0.6639,0.042],[0.6723,0.0419],[0.6807,0.0417],[0.6891,0.0413],[0.6975,0.0412],[0.7059,0.0412],[0.7143,0.0409],[0.7227,0.0405],[0.7311,0.0402],[0.7395,0.0401],[0.7479,0.0401],[0.7563,0.0399],[0.7647,0.0396],[0.7731,0.0395],[0.7815,0.0393],[0.7899,0.0391],[0.7983,0.039],[0.8067,0.0389],[0.8151,0.0386],[0.8235,0.0382],[0.8319,0.0379],[0.8403,0.0378],[0.8487,0.0377],[0.8571,0.0375],[0.8655,0.0374],[0.8739,0.0372],[0.8824,0.0369],[0.8908,0.0366],[0.8992,0.0363],[0.9076,0.0361],[0.916,0.0359],[0.9244,0.0355],[0.9328,0.0353],[0.9412,0.0349],[0.9496,0.0348],[0.958,0.0346],[0.9664,0.0345],[0.9748,0.0341],[0.9832,0.0338],[0.9916,0.033],[1.0,0.0316]]},"rf":{"name":"Random Forest","params":{"max_depth":16,"min_samples_leaf":100},"pooled":{"pr_auc":0.04889398896141572,"pr_auc_ci":[0.04676352436830599,0.05161979878746883],"roc_auc":0.6255539629984141,"recall_top10":0.18704125537838523,"precision_top10":0.05907746422575746,"mean_season_pr_auc":0.0496561161272126},"per_season":[{"season":2021,"pr_auc":0.052250276426770756,"roc_auc":0.6281337767123498,"recall_top10":0.19923857868020303,"precision_top10":0.06292585170340681,"prevalence":0.03158190052502906,"n":24951,"injuries":788},{"season":2022,"pr_auc":0.0483839074314717,"roc_auc":0.607950170613559,"recall_top10":0.17803030303030304,"precision_top10":0.056649256729610284,"prevalence":0.03181872966132337,"n":24891,"injuries":792},{"season":2023,"pr_auc":0.04324502793154402,"roc_auc":0.6268308109331665,"recall_top10":0.1673525377229081,"precision_top10":0.048702594810379245,"prevalence":0.0291041200894283,"n":25048,"injuries":729},{"season":2024,"pr_auc":0.04585906848665023,"roc_auc":0.6289669818656455,"recall_top10":0.17685305591677503,"precision_top10":0.054161688570290724,"prevalence":0.030625248904818797,"n":25110,"injuries":769},{"season":2025,"pr_auc":0.058542300359626306,"roc_auc":0.6368484059341082,"recall_top10":0.20962199312714777,"precision_top10":0.07293742526903149,"prevalence":0.03479473893981666,"n":25090,"injuries":873}],"pr_curve":[[0.0,0.1016],[0.0084,0.0842],[0.0168,0.0785],[0.0252,0.0785],[0.0336,0.075],[0.042,0.0727],[0.0504,0.072],[0.0588,0.0702],[0.0672,0.0668],[0.0756,0.0659],[0.084,0.0654],[0.0924,0.0642],[0.1008,0.0635],[0.1092,0.0633],[0.1176,0.0633],[0.1261,0.0629],[0.1345,0.0625],[0.1429,0.0625],[0.1513,0.0615],[0.1597,0.0599],[0.1681,0.0594],[0.1765,0.0592],[0.1849,0.0592],[0.1933,0.0591],[0.2017,0.0591],[0.2101,0.0591],[0.2185,0.0591],[0.2269,0.059],[0.2353,0.0582],[0.2437,0.0571],[0.2521,0.0566],[0.2605,0.0561],[0.2689,0.0561],[0.2773,0.0558],[0.2857,0.0554],[0.2941,0.0547],[0.3025,0.0541],[0.3109,0.0541],[0.3193,0.0537],[0.3277,0.0533],[0.3361,0.0527],[0.3445,0.0519],[0.3529,0.0517],[0.3613,0.0512],[0.3697,0.0509],[0.3782,0.0508],[0.3866,0.0505],[0.395,0.0498],[0.4034,0.0492],[0.4118,0.0491],[0.4202,0.0489],[0.4286,0.0487],[0.437,0.0482],[0.4454,0.0481],[0.4538,0.0478],[0.4622,0.0474],[0.4706,0.0474],[0.479,0.0471],[0.4874,0.047],[0.4958,0.0467],[0.5042,0.0465],[0.5126,0.0463],[0.521,0.0461],[0.5294,0.0458],[0.5378,0.0454],[0.5462,0.0453],[0.5546,0.0448],[0.563,0.0445],[0.5714,0.0443],[0.5798,0.0441],[0.5882,0.0438],[0.5966,0.0437],[0.605,0.0435],[0.6134,0.0435],[0.6218,0.0435],[0.6303,0.0433],[0.6387,0.0433],[0.6471,0.0429],[0.6555,0.0427],[0.6639,0.0424],[0.6723,0.0421],[0.6807,0.0417],[0.6891,0.0415],[0.6975,0.0415],[0.7059,0.0413],[0.7143,0.0412],[0.7227,0.0411],[0.7311,0.0408],[0.7395,0.0406],[0.7479,0.0403],[0.7563,0.0401],[0.7647,0.0399],[0.7731,0.0397],[0.7815,0.0395],[0.7899,0.0393],[0.7983,0.0393],[0.8067,0.0392],[0.8151,0.0389],[0.8235,0.0387],[0.8319,0.0384],[0.8403,0.0381],[0.8487,0.0379],[0.8571,0.0377],[0.8655,0.0374],[0.8739,0.0373],[0.8824,0.037],[0.8908,0.0369],[0.8992,0.0366],[0.9076,0.0361],[0.916,0.036],[0.9244,0.0356],[0.9328,0.0354],[0.9412,0.0352],[0.9496,0.0349],[0.958,0.0347],[0.9664,0.0344],[0.9748,0.0339],[0.9832,0.0335],[0.9916,0.0328],[1.0,0.0316]]},"xgb":{"name":"XGBoost","params":{"max_depth":5,"n_estimators":300},"pooled":{"pr_auc":0.04914561076288289,"pr_auc_ci":[0.04699642640251345,0.05179610123440659],"roc_auc":0.6257177724276901,"recall_top10":0.1852695520121488,"precision_top10":0.05851786713566232,"mean_season_pr_auc":0.049568004078782174},"per_season":[{"season":2021,"pr_auc":0.05011240209202649,"roc_auc":0.6273922761465016,"recall_top10":0.17893401015228427,"precision_top10":0.05651302605210421,"prevalence":0.03158190052502906,"n":24951,"injuries":788},{"season":2022,"pr_auc":0.0490614692169441,"roc_auc":0.6093302102731954,"recall_top10":0.18055555555555555,"precision_top10":0.05745279228605866,"prevalence":0.03181872966132337,"n":24891,"injuries":792},{"season":2023,"pr_auc":0.043478092370430765,"roc_auc":0.6241896193321158,"recall_top10":0.17969821673525377,"precision_top10":0.05229540918163673,"prevalence":0.0291041200894283,"n":25048,"injuries":729},{"season":2024,"pr_auc":0.04728778854327483,"roc_auc":0.629807259009386,"recall_top10":0.18075422626788037,"precision_top10":0.055356431700517725,"prevalence":0.030625248904818797,"n":25110,"injuries":769},{"season":2025,"pr_auc":0.05790026817123468,"roc_auc":0.6388944585186981,"recall_top10":0.20389461626575028,"precision_top10":0.07094459944200877,"prevalence":0.03479473893981666,"n":25090,"injuries":873}],"pr_curve":[[0.0,0.0902],[0.0084,0.0867],[0.0168,0.0867],[0.0252,0.0816],[0.0336,0.0756],[0.042,0.0741],[0.0504,0.0722],[0.0588,0.0703],[0.0672,0.0703],[0.0756,0.0698],[0.084,0.0683],[0.0924,0.0681],[0.1008,0.0666],[0.1092,0.0658],[0.1176,0.0656],[0.1261,0.063],[0.1345,0.0624],[0.1429,0.0613],[0.1513,0.0602],[0.1597,0.0597],[0.1681,0.0593],[0.1765,0.0586],[0.1849,0.0584],[0.1933,0.0581],[0.2017,0.0579],[0.2101,0.0577],[0.2185,0.0577],[0.2269,0.0577],[0.2353,0.0569],[0.2437,0.0566],[0.2521,0.0566],[0.2605,0.0564],[0.2689,0.0557],[0.2773,0.0555],[0.2857,0.0552],[0.2941,0.0547],[0.3025,0.0543],[0.3109,0.0535],[0.3193,0.0529],[0.3277,0.0526],[0.3361,0.0526],[0.3445,0.0522],[0.3529,0.052],[0.3613,0.0519],[0.3697,0.0514],[0.3782,0.0514],[0.3866,0.0509],[0.395,0.0507],[0.4034,0.0504],[0.4118,0.0503],[0.4202,0.0502],[0.4286,0.0502],[0.437,0.0496],[0.4454,0.0491],[0.4538,0.0485],[0.4622,0.0482],[0.4706,0.048],[0.479,0.0479],[0.4874,0.0475],[0.4958,0.047],[0.5042,0.0469],[0.5126,0.0466],[0.521,0.0461],[0.5294,0.0458],[0.5378,0.0458],[0.5462,0.0458],[0.5546,0.0455],[0.563,0.0454],[0.5714,0.045],[0.5798,0.0448],[0.5882,0.0445],[0.5966,0.0443],[0.605,0.0441],[0.6134,0.0438],[0.6218,0.0433],[0.6303,0.043],[0.6387,0.0428],[0.6471,0.0427],[0.6555,0.0424],[0.6639,0.042],[0.6723,0.0417],[0.6807,0.0416],[0.6891,0.0413],[0.6975,0.0412],[0.7059,0.041],[0.7143,0.0409],[0.7227,0.0408],[0.7311,0.0406],[0.7395,0.0403],[0.7479,0.0399],[0.7563,0.0397],[0.7647,0.0396],[0.7731,0.0391],[0.7815,0.0391],[0.7899,0.0389],[0.7983,0.0386],[0.8067,0.0386],[0.8151,0.0384],[0.8235,0.0382],[0.8319,0.038],[0.8403,0.0379],[0.8487,0.0378],[0.8571,0.0378],[0.8655,0.0376],[0.8739,0.0373],[0.8824,0.0371],[0.8908,0.0369],[0.8992,0.0367],[0.9076,0.0364],[0.916,0.036],[0.9244,0.0357],[0.9328,0.0354],[0.9412,0.0354],[0.9496,0.0351],[0.958,0.0348],[0.9664,0.0345],[0.9748,0.0341],[0.9832,0.0336],[0.9916,0.0328],[1.0,0.0316]]}},"predictors":[{"num":1,"label":"Lifetime injury data","features":["prior_injuries","prior_injuries_season","injuries_prev_season","days_since_last_injury","report_out_weeks_career","listed_questionable","listed_any","practice_dnp","practice_limited"],"used":true,"importance":0.01102193102157609},{"num":2,"label":"Size (height, weight, BMI)","features":["height_in","weight_lb","bmi"],"used":true,"importance":0.0005420531456708658},{"num":3,"label":"Playing field","features":["roof","stadium_id"],"used":true,"importance":-0.00042418253596833807},{"num":4,"label":"Position","features":["pos_group"],"used":true,"importance":0.0011208422661438098},{"num":5,"label":"Team","features":["team"],"used":true,"importance":0.0011368627240109952},{"num":6,"label":"Opposing team","features":["opponent"],"used":true,"importance":0.0002850884082697689},{"num":7,"label":"Age","features":["age"],"used":true,"importance":0.0003334171705519126},{"num":8,"label":"Time of day","features":["kickoff_hour_et","is_primetime"],"used":true,"importance":8.217543272557905e-05},{"num":9,"label":"Time of season","features":["team_game_num"],"used":true,"importance":0.0013275134208617135},{"num":10,"label":"Home vs away","features":["is_home"],"used":true,"importance":-5.940341712598594e-07},{"num":11,"label":"Relationship status","features":[],"used":false,"importance":null},{"num":12,"label":"Salary","features":["log_apy","apy_cap_pct"],"used":true,"importance":0.00018577137000607747},{"num":13,"label":"Career length","features":["years_exp","career_games"],"used":true,"importance":-4.48976037319614e-05},{"num":14,"label":"College","features":["college_conf"],"used":true,"importance":-0.00010435063884475702},{"num":15,"label":"Turf vs grass","features":["is_turf"],"used":true,"importance":-0.00011375042108624268},{"num":16,"label":"Time from last game","features":["rest_days","days_since_last_game"],"used":true,"importance":3.306888232883452e-05},{"num":17,"label":"Ethnic demographics","features":[],"used":false,"importance":null},{"num":18,"label":"Average playtime","features":["snaps_avg_last3","snaps_avg_season"],"used":true,"importance":0.0012315943274471728},{"num":19,"label":"Playoffs vs regular season","features":["is_playoffs"],"used":true,"importance":3.234654158299534e-05},{"num":20,"label":"Away-game travel distance","features":["travel_km","is_international"],"used":true,"importance":-0.00012670229731174033},{"num":21,"label":"Shoe model","features":[],"used":false,"importance":null},{"num":22,"label":"Usage rate (per game)","features":["usage_last_game","usage_avg_season","st_pct_last_game"],"used":true,"importance":0.0021862052615126276}],"calibration_xgb":[{"bin":0,"pred":0.006949999835342169,"obs":0.00839,"n":12509},{"bin":1,"pred":0.015230000019073486,"obs":0.01871,"n":12509},{"bin":2,"pred":0.020679999142885208,"obs":0.02326,"n":12509},{"bin":3,"pred":0.023979999125003815,"obs":0.02718,"n":12509},{"bin":4,"pred":0.02672000043094158,"obs":0.02838,"n":12509},{"bin":5,"pred":0.029489999637007713,"obs":0.02974,"n":12509},{"bin":6,"pred":0.03271999955177307,"obs":0.03565,"n":12509},{"bin":7,"pred":0.03686999902129173,"obs":0.04005,"n":12509},{"bin":8,"pred":0.043299999088048935,"obs":0.04621,"n":12509},{"bin":9,"pred":0.06139000132679939,"obs":0.05828,"n":12509}],"eda":{"rows":237776,"players":5809,"games":2704,"injuries":7320,"rate":0.030785276899266537,"seasons":[2016,2025],"by_season":[{"k":"2016.0","rate":0.02998,"n":22446,"inj":673},{"k":"2017.0","rate":0.02942,"n":22430,"inj":660},{"k":"2018.0","rate":0.02779,"n":22458,"inj":624},{"k":"2019.0","rate":0.02872,"n":22422,"inj":644},{"k":"2020.0","rate":0.03349,"n":22930,"inj":768},{"k":"2021.0","rate":0.03158,"n":24951,"inj":788},{"k":"2022.0","rate":0.03182,"n":24891,"inj":792},{"k":"2023.0","rate":0.0291,"n":25048,"inj":729},{"k":"2024.0","rate":0.03063,"n":25110,"inj":769},{"k":"2025.0","rate":0.03479,"n":25090,"inj":873}],"by_position":[{"k":"DB","rate":0.03763,"n":46767,"inj":1760},{"k":"RB","rate":0.03445,"n":18403,"inj":634},{"k":"WR","rate":0.03415,"n":26411,"inj":902},{"k":"TE","rate":0.03285,"n":15646,"inj":514},{"k":"OL","rate":0.03162,"n":37823,"inj":1196},{"k":"LB","rate":0.03083,"n":34930,"inj":1077},{"k":"QB","rate":0.03005,"n":6456,"inj":194},{"k":"DL","rate":0.02616,"n":35745,"inj":935},{"k":"ST","rate":0.00693,"n":15595,"inj":108}],"by_surface":[{"k":"grass","rate":0.03021,"n":135722,"inj":4100},{"k":"turf","rate":0.03155,"n":102054,"inj":3220}],"by_game_type":[{"k":"playoffs","rate":0.01091,"n":5133,"inj":56},{"k":"regular","rate":0.03122,"n":232643,"inj":7264}],"by_rest":[{"k":"<=5 (TNF)","rate":0.03153,"n":15384,"inj":485},{"k":"6-8","rate":0.03087,"n":190744,"inj":5888},{"k":"9-12","rate":0.03097,"n":16048,"inj":497},{"k":"13+ (bye)","rate":0.02885,"n":15600,"inj":450}],"by_age":[{"k":"<24","rate":0.02937,"n":46851,"inj":1376},{"k":"24-26","rate":0.03104,"n":93195,"inj":2893},{"k":"27-29","rate":0.03149,"n":60017,"inj":1890},{"k":"30-32","rate":0.03383,"n":26193,"inj":886},{"k":"33+","rate":0.02388,"n":11516,"inj":275}],"by_report":[{"k":"not on report","rate":0.02806,"n":203241,"inj":5703},{"k":"on report, other","rate":0.04958,"n":23112,"inj":1146},{"k":"listed questionable","rate":0.04107,"n":8400,"inj":345},{"k":"DNP in practice","rate":0.04168,"n":3023,"inj":126}],"by_game_num":[{"k":"1.0","rate":0.03119,"n":14621,"inj":456},{"k":"2.0","rate":0.03328,"n":14605,"inj":486},{"k":"3.0","rate":0.03075,"n":14601,"inj":449},{"k":"4.0","rate":0.03246,"n":14603,"inj":474},{"k":"5.0","rate":0.03361,"n":14608,"inj":491},{"k":"6.0","rate":0.03118,"n":14626,"inj":456},{"k":"7.0","rate":0.033,"n":14608,"inj":482},{"k":"8.0","rate":0.03188,"n":14618,"inj":466},{"k":"9.0","rate":0.03038,"n":14647,"inj":445},{"k":"10.0","rate":0.02874,"n":14648,"inj":421},{"k":"11.0","rate":0.02913,"n":14623,"inj":426},{"k":"12.0","rate":0.03076,"n":14629,"inj":450},{"k":"13.0","rate":0.03106,"n":14648,"inj":455},{"k":"14.0","rate":0.03264,"n":14612,"inj":477},{"k":"15.0","rate":0.03366,"n":14645,"inj":493},{"k":"16.0","rate":0.02772,"n":10209,"inj":283},{"k":"17.0","rate":0.01585,"n":4794,"inj":76},{"k":"18.0","rate":0.01101,"n":2361,"inj":26},{"k":"19.0","rate":0.00719,"n":835,"inj":6},{"k":"20.0","rate":0.00851,"n":235,"inj":2}],"body_parts":[{"k":"(placed on IR, unspecified)","n":1611},{"k":"knee","n":945},{"k":"ankle","n":862},{"k":"concussion","n":804},{"k":"hamstring","n":735},{"k":"shoulder","n":382},{"k":"groin","n":233},{"k":"foot","n":204},{"k":"calf","n":199},{"k":"neck","n":145},{"k":"hip","n":129},{"k":"back","n":128}]},"runtime_s":115.1,"sample":{"columns":[{"name":"season","grp":"meta","d":0,"num":true},{"name":"week","grp":"meta","d":0,"num":true},{"name":"player","grp":"meta","d":0,"num":false},{"name":"pos_group","grp":"#4","d":0,"num":false},{"name":"team","grp":"#5","d":0,"num":false},{"name":"opponent","grp":"#6","d":0,"num":false},{"name":"is_home","grp":"#10","d":0,"num":true},{"name":"age","grp":"#7","d":1,"num":true},{"name":"bmi","grp":"#2","d":1,"num":true},{"name":"years_exp","grp":"#13","d":0,"num":true},{"name":"apy_cap_pct","grp":"#12","d":3,"num":true},{"name":"is_turf","grp":"#15","d":0,"num":true},{"name":"roof","grp":"#3","d":0,"num":false},{"name":"kickoff_hour_et","grp":"#8","d":2,"num":true},{"name":"rest_days","grp":"#16","d":0,"num":true},{"name":"travel_km","grp":"#20","d":0,"num":true},{"name":"usage_last_game","grp":"#22","d":2,"num":true},{"name":"snaps_avg_last3","grp":"#18","d":1,"num":true},{"name":"report_out_weeks_career","grp":"#1","d":0,"num":true},{"name":"listed_questionable","grp":"#1","d":0,"num":true},{"name":"injured","grp":"target","d":0,"num":true},{"name":"injury_body_part","grp":"label","d":0,"num":false}],"rows":[{"_i":0,"season":2025,"week":2,"player":"Braden Fiske","pos_group":"DL","team":"LA","opponent":"TEN","is_home":0,"age":25.7,"bmi":35.6,"years_exp":1,"apy_cap_pct":0.009,"is_turf":0,"roof":"outdoors","kickoff_hour_et":13.0,"rest_days":7,"travel_km":2871,"usage_last_game":0.62,"snaps_avg_last3":44.0,"report_out_weeks_career":0,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":1,"season":2025,"week":3,"player":"Adonai Mitchell","pos_group":"WR","team":"IND","opponent":"TEN","is_home":0,"age":23.0,"bmi":25.2,"years_exp":1,"apy_cap_pct":0.007,"is_turf":0,"roof":"outdoors","kickoff_hour_et":13.0,"rest_days":7,"travel_km":403,"usage_last_game":0.1,"snaps_avg_last3":11.0,"report_out_weeks_career":0,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":2,"season":2025,"week":4,"player":"D.J. Reed","pos_group":"DB","team":"DET","opponent":"CLE","is_home":1,"age":28.9,"bmi":27.8,"years_exp":7,"apy_cap_pct":0.057,"is_turf":1,"roof":"dome_or_closed","kickoff_hour_et":13.0,"rest_days":6,"travel_km":0,"usage_last_game":0.91,"snaps_avg_last3":54.0,"report_out_weeks_career":4,"listed_questionable":0,"injured":1,"injury_body_part":"hamstring"},{"_i":3,"season":2025,"week":5,"player":"Evan Engram","pos_group":"TE","team":"DEN","opponent":"PHI","is_home":0,"age":31.1,"bmi":30.0,"years_exp":8,"apy_cap_pct":0.041,"is_turf":0,"roof":"outdoors","kickoff_hour_et":13.0,"rest_days":6,"travel_km":2538,"usage_last_game":0.43,"snaps_avg_last3":28.7,"report_out_weeks_career":17,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":4,"season":2025,"week":5,"player":"Azeez Ojulari","pos_group":"LB","team":"PHI","opponent":"DEN","is_home":1,"age":25.3,"bmi":30.0,"years_exp":4,"apy_cap_pct":0.011,"is_turf":0,"roof":"outdoors","kickoff_hour_et":13.0,"rest_days":7,"travel_km":0,"usage_last_game":null,"snaps_avg_last3":null,"report_out_weeks_career":9,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":5,"season":2025,"week":8,"player":"Kyle Pitts","pos_group":"TE","team":"ATL","opponent":"MIA","is_home":1,"age":25.1,"bmi":28.9,"years_exp":4,"apy_cap_pct":0.045,"is_turf":1,"roof":"dome_or_closed","kickoff_hour_et":13.0,"rest_days":7,"travel_km":0,"usage_last_game":0.82,"snaps_avg_last3":55.7,"report_out_weeks_career":1,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":6,"season":2025,"week":8,"player":"Baker Mayfield","pos_group":"QB","team":"TB","opponent":"NO","is_home":0,"age":30.5,"bmi":28.4,"years_exp":7,"apy_cap_pct":0.131,"is_turf":1,"roof":"dome_or_closed","kickoff_hour_et":16.08,"rest_days":6,"travel_km":769,"usage_last_game":0.99,"snaps_avg_last3":60.7,"report_out_weeks_career":3,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":7,"season":2025,"week":13,"player":"George Karlaftis","pos_group":"DL","team":"KC","opponent":"DAL","is_home":0,"age":24.7,"bmi":33.5,"years_exp":3,"apy_cap_pct":0.079,"is_turf":1,"roof":"dome_or_closed","kickoff_hour_et":16.5,"rest_days":4,"travel_km":739,"usage_last_game":0.84,"snaps_avg_last3":52.7,"report_out_weeks_career":1,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":8,"season":2025,"week":14,"player":"Khalil Mack","pos_group":"LB","team":"LAC","opponent":"PHI","is_home":1,"age":34.8,"bmi":33.6,"years_exp":11,"apy_cap_pct":0.064,"is_turf":1,"roof":"dome_or_closed","kickoff_hour_et":20.25,"rest_days":8,"travel_km":0,"usage_last_game":0.6,"snaps_avg_last3":35.0,"report_out_weeks_career":2,"listed_questionable":0,"injured":0,"injury_body_part":null},{"_i":9,"season":2025,"week":16,"player":"Jordan Mason","pos_group":"RB","team":"MIN","opponent":"NYG","is_home":0,"age":26.6,"bmi":30.4,"years_exp":3,"apy_cap_pct":0.019,"is_turf":1,"roof":"outdoors","kickoff_hour_et":13.0,"rest_days":7,"travel_km":1625,"usage_last_game":0.36,"snaps_avg_last3":18.3,"report_out_weeks_career":1,"listed_questionable":0,"injured":1,"injury_body_part":"ankle"},{"_i":10,"season":2025,"week":16,"player":"Daron Payne","pos_group":"DL","team":"WAS","opponent":"PHI","is_home":1,"age":28.6,"bmi":40.0,"years_exp":7,"apy_cap_pct":0.084,"is_turf":0,"roof":"outdoors","kickoff_hour_et":17.0,"rest_days":6,"travel_km":0,"usage_last_game":0.54,"snaps_avg_last3":45.7,"report_out_weeks_career":1,"listed_questionable":0,"injured":1,"injury_body_part":"back"},{"_i":11,"season":2025,"week":17,"player":"Dontayvion Wicks","pos_group":"WR","team":"GB","opponent":"BAL","is_home":1,"age":24.5,"bmi":27.4,"years_exp":2,"apy_cap_pct":0.005,"is_turf":0,"roof":"outdoors","kickoff_hour_et":20.0,"rest_days":7,"travel_km":0,"usage_last_game":0.42,"snaps_avg_last3":21.3,"report_out_weeks_career":2,"listed_questionable":0,"injured":1,"injury_body_part":"concussion"}],"n_rows":237776,"n_cols":46}};
+const KEYS = ["baseline", "logreg", "rf", "xgb"];
+const COL = { baseline: "var(--s-base)", logreg: "var(--s-lr)", rf: "var(--s-rf)", xgb: "var(--s-xgb)" };
+const DASH = { baseline: "7 5", logreg: "2 4", rf: "10 3 2 3", xgb: "" };
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const f4 = x => x.toFixed(4);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const BLOCKS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+function ascii(frac, width) {
+  const cells = Math.max(0, Math.min(1, frac)) * width, full = Math.floor(cells), part = Math.round((cells - full) * 8);
+  const s = "█".repeat(full) + (part === 8 ? "█" : BLOCKS[part]);
+  return s + "<i>" + "·".repeat(Math.max(0, width - full - (part ? 1 : 0))) + "</i>";
+}
+const W = () => (window.innerWidth < 520 ? 16 : 34);
+
+function barList(el, rows, opt = {}) {
+  const max = opt.max ?? Math.max(...rows.map(r => r.v)), w = W();
+  el.innerHTML = (opt.head ? `<div class="bar-row bar-head"><span>${opt.head[0]}</span><span>${opt.head[1]}</span><span class="r">${opt.head[2]}</span><span class="n">${opt.head[3] || ""}</span></div>` : "") +
+    rows.map(r => `<div class="bar-row${r.acc ? " acc" : ""}" title="${esc(r.title || "")}"><span>${esc(r.k)}</span><span class="b">${ascii(r.v / max, w)}</span><span class="r">${r.label}</span><span class="n">${r.n || ""}</span></div>`).join("");
+}
+function edaRate(id, rows) {
+  const top = Math.max(...rows.map(r => r.rate));
+  barList(document.getElementById(id), rows.map(r => ({ k: r.k, v: r.rate, label: pct(r.rate), n: "n=" + r.n.toLocaleString(),
+    acc: r.rate === top, title: `${r.inj.toLocaleString()} injuries / ${r.n.toLocaleString()} player-games` })), { max: top * 1.05 });
+}
+
+function renderSample() {
+  const S = D.sample, t = document.getElementById("sample-tbl");
+  const fmt = (v, c) => {
+    if (v === null || v === undefined || (typeof v === "number" && isNaN(v))) return ["NaN", "na"];
+    if (typeof v === "number") return [Number.isInteger(v) && !c.d ? String(v) : v.toFixed(c.d ?? 2), "num"];
+    return [esc(v), ""];
+  };
+  t.innerHTML = `<thead><tr><th class="idx"></th>${S.columns.map(c => `<th class="${c.num ? "num" : ""}"><span class="grp">${c.grp}</span>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>` +
+    S.rows.map(r => `<tr class="${r.injured ? "pos" : ""}"><td class="idx">${r._i}</td>${S.columns.map(c => {
+      const [s, cls] = fmt(r[c.name], c);
+      return `<td class="${cls === "num" ? "num" : cls}${c.name === "injured" && r.injured ? " y1" : ""}">${s}</td>`;
+    }).join("")}</tr>`).join("") + `</tbody>`;
+}
+
+function renderPredictors() {
+  const used = D.predictors.filter(p => p.used), max = Math.max(...used.map(p => p.importance)), w = W();
+  document.getElementById("pred").innerHTML = `<div class="bar-row bar-head"><span>#</span><span>predictor</span><span>importance</span><span class="r">Δ</span></div>` +
+    D.predictors.map(p => {
+      const n = String(p.num).padStart(2, "0");
+      if (!p.used) return `<div class="bar-row off"><span class="chk">[ ]</span><span>${n} ${esc(p.label)}</span><span class="b">no data</span><span class="r">n/a</span></div>`;
+      return `<div class="bar-row${p.importance === max ? " acc" : ""}" title="${esc(p.features.join(", "))}"><span class="chk">[x]</span><span>${n} ${esc(p.label)}</span><span class="b">${ascii(Math.max(0, p.importance) / max, w)}</span><span class="r">${p.importance >= 0 ? "+" : "−"}${Math.abs(p.importance).toFixed(4)}</span></div>`;
+    }).join("");
+}
+
+function renderLeader() {
+  const best = KEYS.reduce((a, k) => D.models[k].pooled.pr_auc > D.models[a].pooled.pr_auc ? k : a, "baseline");
+  const prev = D.prevalence_test;
+  document.getElementById("leader").innerHTML = `<thead><tr><th>model</th><th class="num">PR-AUC</th><th class="num">95% CI</th><th class="num">× random</th>
+    <th class="num">recall@10%</th><th class="num">prec@10%</th><th class="num">ROC-AUC</th></tr></thead><tbody>` +
+    KEYS.map(k => { const m = D.models[k], p = m.pooled;
+      return `<tr class="${k === best ? "best" : ""}"><td><span class="sw" style="border-color:${COL[k]};border-top-style:${k === "xgb" ? "solid" : "dashed"}"></span>${esc(m.name)}</td>
+      <td class="num">${f4(p.pr_auc)}</td><td class="num">${f4(p.pr_auc_ci[0])}–${f4(p.pr_auc_ci[1])}</td><td class="num">${(p.pr_auc / prev).toFixed(2)}×</td>
+      <td class="num">${pct(p.recall_top10)}</td><td class="num">${pct(p.precision_top10)}</td><td class="num">${f4(p.roc_auc)}</td></tr>`; }).join("") +
+    `<tr class="mutedrow"><td>random</td><td class="num">${f4(prev)}</td><td></td><td class="num">1.00×</td><td class="num">10.0%</td><td class="num">${pct(prev)}</td><td class="num">0.5000</td></tr></tbody>`;
+}
+
+function renderSeasons() {
+  document.getElementById("seasons").innerHTML = `<thead><tr><th>season</th>${KEYS.map(k => `<th class="num">${esc(D.models[k].name.replace(" (position rate)", ""))}</th>`).join("")}<th class="num">base rate</th><th class="num">injuries</th></tr></thead><tbody>` +
+    D.models.xgb.per_season.map((s, i) => { const vals = KEYS.map(k => D.models[k].per_season[i].pr_auc), top = Math.max(...vals);
+      return `<tr><td>${s.season}</td>${vals.map(v => `<td class="num">${v === top ? "<mark>" + f4(v) + "</mark>" : f4(v)}</td>`).join("")}<td class="num">${f4(s.prevalence)}</td><td class="num">${s.injuries}</td></tr>`; }).join("") + `</tbody>`;
+}
+
+function renderDeciles() {
+  const rows = D.calibration_xgb, top = Math.max(...rows.map(r => r.obs));
+  barList(document.getElementById("deciles"), rows.map((r, i) => ({
+    k: i === 9 ? "top 10%" : i === 0 ? "bottom 10%" : `tier ${i + 1}`, v: r.obs, label: pct(r.obs), n: "pred " + pct(r.pred),
+    acc: i === 9, title: `${r.n.toLocaleString()} player-games · predicted ${pct(r.pred, 2)} · observed ${pct(r.obs, 2)}`
+  })), { max: top * 1.05, head: ["tier", "observed", "obs", "predicted"] });
+}
+
+function renderPR() {
+  const host = document.getElementById("prc");
+  const w = 880, h = 360, m = { l: 52, r: 120, t: 14, b: 40 }, iw = w - m.l - m.r, ih = h - m.t - m.b, ymax = 0.12;
+  const x = r => m.l + r * iw, y = p => m.t + ih - Math.min(p, ymax) / ymax * ih;
+  const ticksY = [0, 0.03, 0.06, 0.09, 0.12], ticksX = [0, .2, .4, .6, .8, 1];
+  const curves = Object.fromEntries(KEYS.map(k => [k, D.models[k].pr_curve.filter(([r]) => r >= 0.05)]));
+  const path = pts => pts.map(([r, p], i) => (i ? "L" : "M") + x(r).toFixed(1) + " " + y(p).toFixed(1)).join("");
+  const prev = D.prevalence_test;
+  const near = (k, r) => curves[k].reduce((a, b) => Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a)[1];
+  const endY = KEYS.map(k => ({ k, yy: y(near(k, 0.3)) })).sort((a, b) => a.yy - b.yy);
+  for (let i = 1; i < endY.length; i++) if (endY[i].yy - endY[i - 1].yy < 14) endY[i].yy = endY[i - 1].yy + 14;
+  const short = { baseline: "baseline", logreg: "log. reg.", rf: "rand. forest", xgb: "XGBoost" };
+  host.innerHTML = `<div class="legend">${KEYS.map(k => `<span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${COL[k]}" stroke-width="${k === "xgb" ? 3 : 2}" stroke-dasharray="${DASH[k]}"/></svg>&nbsp;${esc(D.models[k].name)}</span>`).join("")}
+    <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1 3"/></svg>&nbsp;random (${pct(prev, 2)})</span></div>
+  <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Precision-recall curves for four models">
+    <g class="grid">${ticksY.map(t => `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(t)}" y2="${y(t)}"/>`).join("")}${ticksX.map(t => `<line y1="${m.t}" y2="${m.t + ih}" x1="${x(t)}" x2="${x(t)}"/>`).join("")}</g>
+    <g class="axis"><line x1="${m.l}" x2="${m.l + iw}" y1="${m.t + ih}" y2="${m.t + ih}"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ih}"/></g>
+    ${ticksY.map(t => `<text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${(t * 100).toFixed(0)}%</text>`).join("")}
+    ${ticksX.map(t => `<text x="${x(t)}" y="${m.t + ih + 18}" text-anchor="middle">${(t * 100).toFixed(0)}%</text>`).join("")}
+    <text x="${m.l + iw / 2}" y="${h - 4}" text-anchor="middle">recall</text>
+    <text transform="translate(12 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle">precision</text>
+    <line x1="${m.l}" x2="${m.l + iw}" y1="${y(prev)}" y2="${y(prev)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1 3"/>
+    ${KEYS.map(k => `<path d="${path(curves[k])}" fill="none" stroke="${COL[k]}" stroke-width="${k === "xgb" ? 3 : 2}" stroke-dasharray="${DASH[k]}" stroke-linejoin="round"/>`).join("")}
+    ${endY.map(({ k, yy }) => `<text x="${m.l + iw + 8}" y="${yy + 4}" style="fill:var(--ink)">${short[k]} ${pct(near(k, 0.3))}</text>`).join("")}
+    <text x="${m.l + iw + 8}" y="${m.t + 4}" style="font-size:10px">@ 30% recall</text>
+    <g id="xh" style="display:none"><line y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink)" stroke-width="1"/></g>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>
+  </svg><div class="tip" hidden></div>`;
+  const svg = host.querySelector("svg"), xh = host.querySelector("#xh line"), tip = host.querySelector(".tip"), hit = host.querySelector("#hit");
+  hit.addEventListener("pointermove", ev => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const r = Math.max(0.05, Math.min(1, (pt.matrixTransform(svg.getScreenCTM().inverse()).x - m.l) / iw));
+    xh.parentNode.style.display = ""; xh.setAttribute("x1", x(r)); xh.setAttribute("x2", x(r));
+    tip.innerHTML = `<b>recall ${pct(r, 0)}</b><br>` + KEYS.map(k => `<span class="sw" style="border-color:${COL[k]}"></span>${esc(short[k])}: <b>${pct(near(k, r))}</b>`).join("<br>") + `<br>random: ${pct(prev)}`;
+    tip.hidden = false;
+    const box = host.getBoundingClientRect();
+    tip.style.left = Math.min(Math.max(8, ev.clientX - box.left + 14), box.width - tip.offsetWidth - 8) + "px"; tip.style.top = "48px";
+  });
+  hit.addEventListener("pointerleave", () => { xh.parentNode.style.display = "none"; tip.hidden = true; });
+}
+
+function renderEDA() {
+  const E = D.eda;
+  edaRate("eda-report", E.by_report); edaRate("eda-pos", E.by_position); edaRate("eda-age", E.by_age);
+  edaRate("eda-rest", E.by_rest); edaRate("eda-surf", E.by_surface); edaRate("eda-gt", E.by_game_type);
+  const tot = E.injuries, top = E.body_parts[0].n;
+  barList(document.getElementById("eda-body"), E.body_parts.map((b, i) => ({ k: b.k, v: b.n, label: pct(b.n / tot), n: b.n.toLocaleString(), acc: i === 0, title: `${b.n} injuries` })), { max: top * 1.05 });
+}
+
+renderSample(); renderPredictors(); renderLeader(); renderPR(); renderSeasons(); renderDeciles(); renderEDA();
+let lastW = W();
+addEventListener("resize", () => { if (W() !== lastW) { lastW = W(); renderPredictors(); renderDeciles(); renderEDA(); } });
+</script>
+
+</body>
+</html>

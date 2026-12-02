@@ -1,0 +1,448 @@
+<title>NFL Injury Risk Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Season-validated machine learning pipeline predicting per-game injury risk for NFL players, 2016-2025.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=VT323&display=swap">
+<style>
+/* Layout: one continuous-feed printout. Light = green-bar line-printer paper with tractor-feed
+   holes; dark = amber phosphor CRT. Sections are shell sessions; every chart is drawn in text. */
+:root {
+  --paper: #f7f5ee; --band: #e5eedd; --ink: #1c1e19; --ink-2: #474c43; --muted: #6c7266;
+  --rule: #1c1e19; --hole: #dedbcf; --accent: #c4321f; --hi: #fff3a8;
+  --s-base: #8a62a8; --s-lr: #2f8a55; --s-rf: #2b6cb0; --s-xgb: #c4321f;
+  --f-display: "VT323", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --f-body: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --lh: 1.6rem;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #14110c; --band: #19150e; --ink: #ffb44a; --ink-2: #d79a45; --muted: #a47d42;
+  --rule: #ffb44a; --hole: #0c0a07; --accent: #e2643f; --hi: #3a2a10;
+  --s-base: #a77fc0; --s-lr: #4aa66a; --s-rf: #3f95cc; --s-xgb: #e2643f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #14110c; --band: #19150e; --ink: #ffb44a; --ink-2: #d79a45; --muted: #a47d42;
+  --rule: #ffb44a; --hole: #0c0a07; --accent: #e2643f; --hi: #3a2a10;
+  --s-base: #a77fc0; --s-lr: #4aa66a; --s-rf: #3f95cc; --s-xgb: #e2643f; color-scheme: dark }
+
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 14px/var(--lh) var(--f-body); font-variant-numeric: tabular-nums;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+::selection { background: var(--ink); color: var(--paper) }
+a { color: inherit; text-decoration: underline; text-underline-offset: 3px }
+a:hover { background: var(--ink); color: var(--paper); text-decoration: none }
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+/* the printout */
+.sheet {
+  position: relative; max-width: 980px; margin: 0 auto; padding-block: 28px 56px;
+  padding-inline: 56px;
+  background:
+    repeating-linear-gradient(to bottom, var(--band) 0, var(--band) calc(var(--lh) * 3),
+      transparent calc(var(--lh) * 3), transparent calc(var(--lh) * 6));
+  border-inline: 2px dashed var(--muted);
+}
+.sheet::before, .sheet::after {  /* tractor-feed holes */
+  content: ""; position: absolute; top: 0; bottom: 0; width: 40px;
+  background: radial-gradient(circle at 20px 20px, var(--hole) 0 7px, transparent 8px) 0 0 / 40px 40px repeat-y;
+}
+.sheet::before { left: 0 } .sheet::after { right: 0 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet { background: none; border-color: var(--hi) } }
+:root[data-theme="dark"] .sheet { background: none; border-color: var(--hi) }
+@media (max-width: 640px) {
+  .sheet { padding-inline: 0; border: 0 }
+  .sheet::before, .sheet::after { display: none }
+}
+
+/* job banner */
+.banner { display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: space-between;
+  border-block: 2px solid var(--rule); padding-block: 4px; text-transform: uppercase;
+  letter-spacing: .08em; font-size: 12px; color: var(--ink-2) }
+h1 { font: 400 clamp(56px, 13vw, 128px)/.86 var(--f-display); margin: 28px 0 8px; letter-spacing: -.01em;
+  text-transform: uppercase; text-wrap: balance }
+h1 .cur { display: inline-block; width: .5em; height: .72em; background: var(--accent); vertical-align: baseline;
+  margin-left: .08em; animation: blink 1.1s steps(1) infinite }
+@keyframes blink { 50% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { h1 .cur { animation: none } }
+.lede { font-size: 16px; max-width: 64ch; margin: 0 0 20px; color: var(--ink) }
+.lede b { background: var(--hi); font-weight: 700 }
+
+.readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 2px solid var(--rule); margin-block: 24px }
+.readout > div { padding: 10px 14px 12px; border-left: 2px solid var(--rule); min-width: 0; background: var(--paper) }
+.readout > div:first-child { border-left: 0 }
+.readout .k { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2) }
+.readout .v { font: 400 52px/1 var(--f-display); margin-top: 6px }
+.readout .v.acc { color: var(--accent) }
+.readout .d { font-size: 12px; color: var(--ink-2); line-height: 1.35; margin-top: 4px }
+@media (max-width: 760px) { .readout { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .readout > div:nth-child(3) { border-left: 0 } .readout > div:nth-child(n+3) { border-top: 2px solid var(--rule) } }
+
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin-block: 8px 0 }
+nav.toc a { text-decoration: none } nav.toc a::before { content: "["; color: var(--muted) } nav.toc a::after { content: "]"; color: var(--muted) }
+nav.toc a:hover::before, nav.toc a:hover::after { color: inherit }
+
+/* sections = shell sessions */
+section { margin-top: 56px }
+h2 { font: 500 15px/1.4 var(--f-body); margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--rule);
+  display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline }
+h2 .ps { color: var(--muted) } h2 .cmd { font-weight: 700 }
+h2 .sec { margin-left: auto; font-size: 11px; letter-spacing: .12em; color: var(--ink-2); text-transform: uppercase }
+h3 { font: 700 12px/1.4 var(--f-body); text-transform: uppercase; letter-spacing: .1em; margin: 28px 0 8px; color: var(--ink-2) }
+p { max-width: 70ch; margin: 0 0 12px }
+.note { color: var(--ink-2); font-size: 13px }
+code, .mono { font-family: var(--f-body) }
+.kbd { border: 1px solid var(--ink-2); padding: 0 5px; font-size: 12px }
+.tag { display: inline-block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; border: 1.5px solid currentColor; line-height: 1.5 }
+.tag.ok { color: var(--s-lr) } .tag.no { color: var(--accent) } .tag.partial { color: var(--s-rf) }
+
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px }
+@media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr) } }
+.def { border: 2px solid var(--rule); padding: 12px 16px; background: var(--paper) }
+.def dt { font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: .1em; color: var(--ink-2); margin-top: 10px }
+.def dt:first-child { margin-top: 0 } .def dd { margin: 2px 0 0 }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; border: 2px solid var(--rule); background: var(--paper) }
+table { border-collapse: collapse; width: 100%; font-size: 13px }
+th, td { text-align: left; padding: 5px 10px; border-bottom: 1px dashed var(--muted); vertical-align: top; white-space: nowrap }
+th { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); font-weight: 500; border-bottom: 2px solid var(--rule) }
+td.num, th.num { text-align: right }
+tr:last-child td { border-bottom: 0 }
+tr.best td { font-weight: 700 }
+td.wrap { white-space: normal; min-width: 220px }
+.sw { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 8px }
+mark { background: var(--hi); color: inherit; padding: 0 2px }
+
+/* ascii bar charts */
+.bars { font-size: 13px; line-height: 1.55; border: 2px solid var(--rule); padding: 10px 12px; background: var(--paper); overflow-x: auto }
+.bar-row { display: grid; grid-template-columns: var(--lab, 16ch) minmax(0, 1fr) 7ch 11ch; gap: 0 10px; white-space: nowrap; cursor: default }
+.bar-row:hover { background: var(--hi) }
+.bar-row .b { color: var(--ink); overflow: hidden; letter-spacing: -.02em }
+.bar-row .b i { font-style: normal; color: var(--muted) }
+.bar-row.acc .b { color: var(--accent) }
+.bar-row .r { text-align: right } .bar-row .n { text-align: right; color: var(--muted) }
+.bar-head { color: var(--ink-2); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; border-bottom: 1px dashed var(--muted); margin-bottom: 4px }
+@media (max-width: 520px) { .bar-row { grid-template-columns: var(--lab-sm, 11ch) minmax(0, 1fr) 6ch } .bar-row .n { display: none } }
+
+/* predictor checklist */
+.pred .bar-row { grid-template-columns: 4ch 30ch minmax(0, 1fr) 9ch }
+.pred .bar-row .chk { color: var(--ink-2) }
+.pred .bar-row.off { color: var(--muted) }
+.pred .bar-row.off .why { white-space: normal; color: var(--muted) }
+@media (max-width: 760px) { .pred .bar-row { grid-template-columns: 4ch minmax(0, 1fr) 9ch } .pred .bar-row .b { grid-column: 2 / 4; grid-row: 2 } }
+
+/* svg chart */
+.chart { border: 2px solid var(--rule); background: var(--paper); padding: 8px 8px 4px; position: relative }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible }
+.chart text { font-family: var(--f-body); font-size: 11px; fill: var(--ink-2) }
+.chart .grid line { stroke: var(--muted); stroke-opacity: .35; stroke-dasharray: 2 4 }
+.chart .axis line, .chart .axis path { stroke: var(--rule); stroke-width: 1.5 }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; padding: 4px 4px 8px }
+.legend span { display: inline-flex; align-items: center; white-space: nowrap }
+.tip { position: absolute; pointer-events: none; border: 2px solid var(--rule); background: var(--paper); padding: 6px 9px;
+  font-size: 12px; line-height: 1.45; min-width: 190px; z-index: 2; box-shadow: 4px 4px 0 var(--rule) }
+.tip b { font-weight: 700 }
+
+footer { margin-top: 64px; border-top: 2px solid var(--rule); padding-top: 10px; font-size: 12px; color: var(--ink-2);
+  display: flex; flex-wrap: wrap; gap: 6px 24px; justify-content: space-between }
+pre.sh { border: 2px solid var(--rule); background: var(--paper); padding: 10px 14px; overflow-x: auto; font-size: 13px; margin: 0 }
+pre.sh .c { color: var(--muted) }
+ol.lim { padding-left: 0; list-style: none; counter-reset: l; max-width: 78ch; margin: 0 }
+ol.lim li { counter-increment: l; display: grid; grid-template-columns: 5ch minmax(0, 1fr); margin-bottom: 10px }
+ol.lim li::before { content: "E" counter(l, decimal-leading-zero); color: var(--accent); font-weight: 700 }
+</style>
+
+<div class="sheet">
+  <div class="banner">
+    <span>Job INJ-RISK.01</span><span>Run {{GENERATED}}</span><span>Seasons {{S0}}–{{S1}}</span><span>Status: complete</span>
+  </div>
+
+  <h1>NFL Injury<br>Risk<span class="cur" aria-hidden="true"></span></h1>
+  <p class="lede">Before kickoff, can we tell which players are about to get hurt? We built a season-validated pipeline over
+    <b>{{ROWS}} player-games</b> and <b>{{INJ}} new injuries</b>. The models rank risk well above chance, but injuries stay mostly
+    unpredictable: even the best model is right about once in {{ONE_IN}} alerts.</p>
+
+  <div class="readout" role="list">
+    <div role="listitem"><div class="k">Best PR-AUC</div><div class="v acc">{{BEST_PR}}</div><div class="d">{{BEST_NAME}}, test seasons {{T0}}–{{T1}}</div></div>
+    <div role="listitem"><div class="k">vs baseline</div><div class="v">{{LIFT_BASE}}×</div><div class="d">baseline PR-AUC {{BASE_PR}} (position injury rate)</div></div>
+    <div role="listitem"><div class="k">Recall @ top 10%</div><div class="v">{{BEST_REC}}</div><div class="d">share of injuries caught by flagging the riskiest 10% of players each game</div></div>
+    <div role="listitem"><div class="k">Base rate</div><div class="v">{{PREV}}</div><div class="d">chance a player suffers a new injury in a given game</div></div>
+  </div>
+
+  <nav class="toc" aria-label="Sections">
+    <a href="#problem">problem</a><a href="#data">data</a><a href="#predictors">predictors</a><a href="#results">results</a><a href="#signals">signals</a><a href="#limits">limits</a><a href="#run">run it</a>
+  </nav>
+
+  <section id="problem">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">cat problem.txt</span><span class="sec">§1 problem statement</span></h2>
+    <div class="cols">
+      <div>
+        <p>The original brief listed 22 predictors. Several have no public source, and the ones that do come from feeds with
+          different time coverage. So the problem is pinned to the one window where everything lines up: <b>regular season and
+          playoffs, {{S0}}–{{S1}}</b>, the years in which NFL injury reports, weekly roster status and snap counts are all
+          recorded the same way.</p>
+        <p>The question is a ranking problem. A team's medical staff cannot act on every player, so what matters is whether
+          the players the model flags are the ones who get hurt. That is why PR-AUC and recall among the top-ranked 10% are the
+          headline metrics, not accuracy (which a model can win by predicting "no injury" for everyone, {{ACC_TRIVIAL}} of the time).</p>
+      </div>
+      <dl class="def">
+        <dt>Unit</dt><dd>One player in one game, where the player logged at least one snap.</dd>
+        <dt>Target · injured = 1</dt><dd>A new injury in that game: the player is ruled <i>Out</i> or <i>Doubtful</i> for the team's next game
+          (not for an illness, rest or personal reason, and not for an injury already on the report), or is moved to injured reserve before it.</dd>
+        <dt>Information cut-off</dt><dd>Kickoff. Every feature is known before the game starts, including that week's practice and injury report.</dd>
+        <dt>Excluded</dt><dd>A team's last game of each season, since there is no next game to observe.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="data">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">ls -l data/raw/</span><span class="sec">§2 sources</span></h2>
+    <p>Everything comes from <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, the open NFL data project.
+      Its tables share player IDs, so injury reports, snap counts, rosters and contracts join without fuzzy name matching. We looked at the Kaggle NFL datasets first.
+      Kaggle's <i>NFL 1st and Future</i> surface-injury set has anonymised players and only two seasons, so it can't be joined to anything else. Most other
+      Kaggle injury tables are one-off scrapes of the same public reports.</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>file</th><th>what it gives</th><th class="num">years used</th></tr></thead>
+      <tbody>
+        <tr><td>injuries_YYYY.csv</td><td>Weekly official injury report: game status, practice participation, body part</td><td class="num">2009–2025</td></tr>
+        <tr><td>roster_weekly_YYYY.csv</td><td>Week-by-week roster status (active, injured reserve), height, weight, experience</td><td class="num">2016–2025</td></tr>
+        <tr><td>snap_counts_YYYY.csv</td><td>Offense, defense and special-teams snaps per player per game</td><td class="num">2016–2025</td></tr>
+        <tr><td>games.csv</td><td>Schedule: kickoff time, venue, roof, surface, rest days, game type</td><td class="num">2016–2025</td></tr>
+        <tr><td>players.csv</td><td>Birth date, college conference, rookie season, cross-source IDs</td><td class="num">static</td></tr>
+        <tr><td>historical_contracts.parquet</td><td>Contract value per year and share of the salary cap (OverTheCap)</td><td class="num">signed ≤ season</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:10px">Why 2016? Weekly roster status before 2016 is back-filled rather than recorded each week, and in 2016 the NFL dropped the
+      "Probable" designation from injury reports. Starting in 2016 keeps the label defined the same way every season, which keeps the results comparable from season to season.</p>
+  </section>
+
+  <section id="predictors">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">./features --check 22</span><span class="sec">§3 predictors</span></h2>
+    <p><b>{{N_USED}} of 22</b> predictors were engineered into {{N_COLS}} columns. The bar shows each predictor's <i>permutation importance</i>:
+      how much XGBoost's test PR-AUC drops when that predictor's columns are shuffled, averaged over the five test seasons. A longer bar means the model relies on it more.</p>
+    <div class="bars pred" id="pred"></div>
+  </section>
+
+  <section id="results">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">./evaluate --split season --test {{T0}}..{{T1}}</span><span class="sec">§4 results</span></h2>
+    <p>Each test season is predicted by models trained only on the seasons before it (2021 uses 2016–2020, ..., 2025 uses 2016–2024).
+      Hyperparameters were chosen on 2019 and 2020 and then frozen. Numbers below pool all {{N_TEST}} test player-games.</p>
+    <div class="tbl-wrap"><table id="leader"></table></div>
+    <p class="note" style="margin-top:8px">{{TIE_NOTE}}</p>
+
+    <h3>Precision–recall, pooled test seasons</h3>
+    <div class="chart" id="prc"></div>
+    <p class="note" style="margin-top:8px">Read left to right: as a model flags more players (higher recall), its alerts get less precise. The dashed floor is the base rate,
+      which is what random guessing scores. A model is useful only where its line sits above that floor.</p>
+
+    <h3>PR-AUC by test season</h3>
+    <div class="tbl-wrap"><table id="seasons"></table></div>
+
+    <h3>Does the risk score mean anything? XGBoost, test players grouped into 10 risk tiers</h3>
+    <div class="bars" id="deciles" style="--lab:14ch;--lab-sm:9ch"></div>
+    <p class="note" style="margin-top:8px">{{DECILE_NOTE}}</p>
+  </section>
+
+  <section id="signals">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">./describe --by factor</span><span class="sec">§5 what the data says</span></h2>
+    <p>Raw injury rates in {{S0}}–{{S1}}, before any modelling. Each bar is the share of player-games followed by a new injury; hover a row for counts.</p>
+    <div class="cols">
+      <div><h3>Pre-game injury report</h3><div class="bars" id="eda-report" style="--lab:20ch;--lab-sm:13ch"></div></div>
+      <div><h3>Position group</h3><div class="bars" id="eda-pos" style="--lab:6ch;--lab-sm:5ch"></div></div>
+      <div><h3>Age</h3><div class="bars" id="eda-age" style="--lab:8ch;--lab-sm:7ch"></div></div>
+      <div><h3>Days of rest before the game</h3><div class="bars" id="eda-rest" style="--lab:11ch;--lab-sm:10ch"></div></div>
+      <div><h3>Surface</h3><div class="bars" id="eda-surf" style="--lab:8ch;--lab-sm:7ch"></div></div>
+      <div><h3>Regular season vs playoffs</h3><div class="bars" id="eda-gt" style="--lab:10ch;--lab-sm:9ch"></div></div>
+    </div>
+    <h3>Most common injuries (share of the {{INJ}} labelled)</h3>
+    <div class="bars" id="eda-body" style="--lab:28ch;--lab-sm:14ch"></div>
+  </section>
+
+  <section id="limits">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">cat KNOWN_ISSUES</span><span class="sec">§6 limitations</span></h2>
+    <ol class="lim">
+      <li><span><b>Three predictors were dropped.</b> Relationship status and shoe model have no public, time-stamped source. Ethnic demographics
+        are not published for NFL players, and inferring them from photos or names would be unreliable and inappropriate for a model about individual players.</span></li>
+      <li><span><b>The label sees reported injuries only.</b> A player who is hurt but keeps playing, or whose injury is hidden from the report,
+        is labelled healthy. Injuries in a team's last game of the season are not observed.</span></li>
+      <li><span><b>Lifetime history is left-censored.</b> Injury reports start in 2009, so injuries a veteran had before then are not counted.</span></li>
+      <li><span><b>Some predictors are coarse stand-ins.</b> "College" is the college conference, "playing field" is the venue and roof type, and
+        "usage rate" is snap share (touches and play-level contact are not in the data). Salary is the APY of the latest contract, which misses incentives and restructures.</span></li>
+      <li><span><b>Associations, not causes.</b> The rates in §5 are not controlled for anything else; for example, players listed as questionable are already hurt,
+        and older players are survivors of earlier seasons.</span></li>
+      <li><span><b>Playoff rates are not comparable.</b> Only teams that win a playoff game have a next game, so injuries in losing playoff games are never observed,
+        and late-season roster moves follow different incentives.</span></li>
+    </ol>
+  </section>
+
+  <section id="run">
+    <h2><span class="ps">gama@nfl:~$</span><span class="cmd">history | tail -4</span><span class="sec">§7 reproduce</span></h2>
+<pre class="sh"><span class="c"># download raw nflverse files into data/raw (see README), then:</span>
+python src/build_dataset.py   <span class="c"># raw feeds  -> data/processed/player_games.parquet</span>
+python src/train_eval.py      <span class="c"># tune, test 5 seasons, write outputs/results.json + evaluation_summary.txt</span>
+python src/build_site.py      <span class="c"># results.json -> site/index.html</span></pre>
+  </section>
+
+  <footer><span>Data: nflverse (CC-BY 4.0) · OverTheCap contracts via nflverse</span><span>Pipeline runtime {{RUNTIME}} · end of report</span></footer>
+</div>
+
+<script>
+const D = /*DATA*/null;
+const KEYS = ["baseline", "logreg", "rf", "xgb"];
+const COL = { baseline: "var(--s-base)", logreg: "var(--s-lr)", rf: "var(--s-rf)", xgb: "var(--s-xgb)" };
+const DASH = { baseline: "7 5", logreg: "2 4", rf: "10 3 2 3", xgb: "" };
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const f4 = x => x.toFixed(4);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const BLOCKS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+function ascii(frac, width) {
+  const cells = Math.max(0, Math.min(1, frac)) * width, full = Math.floor(cells), part = Math.round((cells - full) * 8);
+  const s = "█".repeat(full) + (part === 8 ? "█" : BLOCKS[part]);
+  const used = full + (part ? 1 : 0);
+  return s + "<i>" + "·".repeat(Math.max(0, width - used)) + "</i>";
+}
+const W = () => (window.innerWidth < 520 ? 16 : 34);
+
+function barList(el, rows, opt = {}) {
+  const max = opt.max ?? Math.max(...rows.map(r => r.v));
+  const w = W();
+  el.innerHTML = (opt.head ? `<div class="bar-row bar-head"><span>${opt.head[0]}</span><span>${opt.head[1]}</span><span class="r">${opt.head[2]}</span><span class="n">${opt.head[3] || ""}</span></div>` : "") +
+    rows.map(r => `<div class="bar-row${r.acc ? " acc" : ""}" title="${esc(r.title || "")}"><span>${esc(r.k)}</span><span class="b">${ascii(r.v / max, w)}</span><span class="r">${r.label}</span><span class="n">${r.n || ""}</span></div>`).join("");
+}
+
+function edaRate(id, rows, map = k => k) {
+  const top = Math.max(...rows.map(r => r.rate));
+  barList(document.getElementById(id), rows.map(r => ({
+    k: map(r.k), v: r.rate, label: pct(r.rate), n: "n=" + r.n.toLocaleString(), acc: r.rate === top,
+    title: `${r.inj.toLocaleString()} injuries in ${r.n.toLocaleString()} player-games`
+  })), { max: top * 1.05 });
+}
+
+function renderPredictors() {
+  const used = D.predictors.filter(p => p.used);
+  const max = Math.max(...used.map(p => p.importance));
+  const why = {
+    11: "dropped · no public, time-stamped source",
+    17: "dropped · not published; inferring it would be unreliable and inappropriate",
+    21: "dropped · no public game-level equipment data",
+  };
+  const w = W();
+  const el = document.getElementById("pred");
+  el.innerHTML = `<div class="bar-row bar-head"><span>#</span><span>predictor</span><span>importance (Δ PR-AUC when shuffled)</span><span class="r">Δ</span></div>` +
+    D.predictors.map(p => {
+      const n = String(p.num).padStart(2, "0");
+      if (!p.used) return `<div class="bar-row off"><span class="chk">[ ]</span><span>${n} ${esc(p.label)}</span><span class="b why">${why[p.num]}</span><span class="r">n/a</span></div>`;
+      const v = Math.max(0, p.importance);
+      return `<div class="bar-row${p.importance === max ? " acc" : ""}" title="${esc(p.features.join(", "))}"><span class="chk">[x]</span><span>${n} ${esc(p.label)}</span><span class="b">${ascii(v / max, w)}</span><span class="r">${p.importance >= 0 ? "+" : "−"}${Math.abs(p.importance).toFixed(4)}</span></div>`;
+    }).join("");
+}
+
+function renderLeader() {
+  const best = KEYS.reduce((a, k) => D.models[k].pooled.pr_auc > D.models[a].pooled.pr_auc ? k : a, "baseline");
+  const prev = D.prevalence_test;
+  const rows = KEYS.map(k => {
+    const m = D.models[k], p = m.pooled;
+    const params = Object.entries(m.params).map(([a, b]) => `${a}=${b}`).join(" ") || "per-position rate";
+    return `<tr class="${k === best ? "best" : ""}"><td><span class="sw" style="border-color:${COL[k]};border-top-style:${k === "xgb" ? "solid" : "dashed"}"></span>${esc(m.name)}</td>
+      <td class="num">${f4(p.pr_auc)}</td><td class="num">${f4(p.pr_auc_ci[0])}–${f4(p.pr_auc_ci[1])}</td><td class="num">${(p.pr_auc / prev).toFixed(2)}×</td>
+      <td class="num">${pct(p.recall_top10)}</td><td class="num">${pct(p.precision_top10)}</td><td class="num">${f4(p.roc_auc)}</td><td class="note">${esc(params)}</td></tr>`;
+  }).join("");
+  document.getElementById("leader").innerHTML = `<thead><tr><th>model</th><th class="num">PR-AUC</th><th class="num">95% CI</th><th class="num">× random</th>
+    <th class="num">recall@10%</th><th class="num">precision@10%</th><th class="num">ROC-AUC</th><th>tuned params</th></tr></thead><tbody>${rows}
+    <tr><td class="note">random guessing</td><td class="num note">${f4(prev)}</td><td></td><td class="num note">1.00×</td><td class="num note">10.0%</td><td class="num note">${pct(prev)}</td><td class="num note">0.5000</td><td></td></tr></tbody>`;
+}
+
+function renderSeasons() {
+  const seasons = D.models.xgb.per_season.map(s => s.season);
+  const body = seasons.map((s, i) => {
+    const vals = KEYS.map(k => D.models[k].per_season[i].pr_auc);
+    const top = Math.max(...vals);
+    return `<tr><td>${s}</td>${vals.map(v => `<td class="num">${v === top ? "<mark>" + f4(v) + "</mark>" : f4(v)}</td>`).join("")}<td class="num note">${f4(D.models.xgb.per_season[i].prevalence)}</td><td class="num note">${D.models.xgb.per_season[i].injuries}</td></tr>`;
+  }).join("");
+  document.getElementById("seasons").innerHTML = `<thead><tr><th>season</th>${KEYS.map(k => `<th class="num">${esc(D.models[k].name.replace(" (position rate)", ""))}</th>`).join("")}<th class="num">base rate</th><th class="num">injuries</th></tr></thead><tbody>${body}</tbody>`;
+}
+
+function renderDeciles() {
+  const rows = D.calibration_xgb;
+  const top = Math.max(...rows.map(r => r.obs));
+  barList(document.getElementById("deciles"), rows.map((r, i) => ({
+    k: (i === 9 ? "top 10%" : i === 0 ? "bottom 10%" : `tier ${i + 1}`), v: r.obs, label: pct(r.obs), n: "pred " + pct(r.pred),
+    acc: i === 9, title: `${r.n.toLocaleString()} player-games · predicted ${pct(r.pred, 2)} · observed ${pct(r.obs, 2)}`
+  })), { max: top * 1.05, head: ["risk tier", "observed injury rate", "obs", "model said"] });
+}
+
+function renderPR() {
+  const host = document.getElementById("prc");
+  const w = 880, h = 360, m = { l: 52, r: 120, t: 14, b: 40 };
+  const iw = w - m.l - m.r, ih = h - m.t - m.b;
+  const ymax = 0.20;
+  const x = r => m.l + r * iw, y = p => m.t + ih - Math.min(p, ymax) / ymax * ih;
+  const ticksY = [0, 0.05, 0.10, 0.15, 0.20], ticksX = [0, .2, .4, .6, .8, 1];
+  // drop the recall≈0 spike (precision on a handful of alerts) so the scale shows the useful range
+  const curves = Object.fromEntries(KEYS.map(k => [k, D.models[k].pr_curve.filter(([r]) => r >= 0.05)]));
+  const path = pts => pts.map(([r, p], i) => (i ? "L" : "M") + x(r).toFixed(1) + " " + y(p).toFixed(1)).join("");
+  const prev = D.prevalence_test;
+  // direct labels at recall 0.3, nudged apart
+  const at = k => curves[k].reduce((a, b) => Math.abs(b[0] - 0.3) < Math.abs(a[0] - 0.3) ? b : a)[1];
+  let lab = KEYS.map(k => ({ k, yy: y(curves[k][curves[k].length - 1][1]) })).sort((a, b) => a.yy - b.yy);
+  const endY = KEYS.map(k => ({ k, yy: y(at(k)) })).sort((a, b) => a.yy - b.yy);
+  for (let i = 1; i < endY.length; i++) if (endY[i].yy - endY[i - 1].yy < 14) endY[i].yy = endY[i - 1].yy + 14;
+  const short = { baseline: "baseline", logreg: "log. reg.", rf: "rand. forest", xgb: "XGBoost" };
+  host.innerHTML = `<div class="legend">${KEYS.map(k => `<span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${COL[k]}" stroke-width="${k === "xgb" ? 3 : 2}" stroke-dasharray="${DASH[k]}"/></svg>&nbsp;${esc(D.models[k].name)}</span>`).join("")}
+    <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1 3"/></svg>&nbsp;random (${pct(prev, 2)})</span></div>
+  <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Precision-recall curves for four models on pooled test seasons">
+    <g class="grid">${ticksY.map(t => `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(t)}" y2="${y(t)}"/>`).join("")}${ticksX.map(t => `<line y1="${m.t}" y2="${m.t + ih}" x1="${x(t)}" x2="${x(t)}"/>`).join("")}</g>
+    <g class="axis"><line x1="${m.l}" x2="${m.l + iw}" y1="${m.t + ih}" y2="${m.t + ih}"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ih}"/></g>
+    ${ticksY.map(t => `<text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${(t * 100).toFixed(0)}%</text>`).join("")}
+    ${ticksX.map(t => `<text x="${x(t)}" y="${m.t + ih + 18}" text-anchor="middle">${(t * 100).toFixed(0)}%</text>`).join("")}
+    <text x="${m.l + iw / 2}" y="${h - 4}" text-anchor="middle">recall · share of injuries flagged</text>
+    <text transform="translate(12 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle">precision</text>
+    <line x1="${m.l}" x2="${m.l + iw}" y1="${y(prev)}" y2="${y(prev)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1 3"/>
+    ${KEYS.map(k => `<path d="${path(curves[k])}" fill="none" stroke="${COL[k]}" stroke-width="${k === "xgb" ? 3 : 2}" stroke-dasharray="${DASH[k]}" stroke-linejoin="round"/>`).join("")}
+    ${endY.map(({ k, yy }) => `<text x="${m.l + iw + 8}" y="${yy + 4}" style="fill:var(--ink)">${short[k]} ${pct(at(k))}</text>`).join("")}
+    <text x="${m.l + iw + 8}" y="${m.t + 4}" style="font-size:10px">precision @ 30% recall</text>
+    <g id="xh" style="display:none"><line y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink)" stroke-width="1"/></g>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>
+  </svg><div class="tip" hidden></div>`;
+  const svg = host.querySelector("svg"), xh = host.querySelector("#xh"), tip = host.querySelector(".tip");
+  const move = ev => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const r = Math.max(0.05, Math.min(1, (loc.x - m.l) / iw));
+    xh.style.display = ""; xh.querySelector("line").setAttribute("x1", x(r)); xh.querySelector("line").setAttribute("x2", x(r));
+    const near = k => curves[k].reduce((a, b) => Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a)[1];
+    tip.innerHTML = `<b>recall ${pct(r, 0)}</b> · flag enough players to catch ${pct(r, 0)} of injuries<br>` +
+      KEYS.map(k => `<span class="sw" style="border-color:${COL[k]}"></span>${esc(D.models[k].name)}: <b>${pct(near(k))}</b>`).join("<br>") +
+      `<br><span class="note">random: ${pct(prev)}</span>`;
+    tip.hidden = false;
+    const box = host.getBoundingClientRect(), tx = ev.clientX - box.left;
+    tip.style.left = Math.min(Math.max(8, tx + 14), box.width - tip.offsetWidth - 8) + "px";
+    tip.style.top = "48px";
+  };
+  host.querySelector("#hit").addEventListener("pointermove", move);
+  host.querySelector("#hit").addEventListener("pointerleave", () => { xh.style.display = "none"; tip.hidden = true; });
+}
+
+function renderEDA() {
+  const E = D.eda;
+  edaRate("eda-report", E.by_report);
+  edaRate("eda-pos", E.by_position);
+  edaRate("eda-age", E.by_age);
+  edaRate("eda-rest", E.by_rest);
+  edaRate("eda-surf", E.by_surface);
+  edaRate("eda-gt", E.by_game_type);
+  const tot = E.injuries, top = E.body_parts[0].n;
+  barList(document.getElementById("eda-body"), E.body_parts.map((b, i) => ({
+    k: b.k, v: b.n, label: pct(b.n / tot), n: b.n.toLocaleString(), acc: i === 0, title: `${b.n} injuries`
+  })), { max: top * 1.05 });
+}
+
+function renderAll() { renderPredictors(); renderLeader(); renderPR(); renderSeasons(); renderDeciles(); renderEDA(); }
+renderAll();
+let lastW = W();
+addEventListener("resize", () => { if (W() !== lastW) { lastW = W(); renderPredictors(); renderDeciles(); renderEDA(); } });
+</script>

@@ -1,0 +1,321 @@
+<title>NFL Injury Risk Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Per-game NFL injury risk models, 2016-2025, season-validated.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400&display=swap">
+<style>
+/* Layout: a numbered transcript. Information sits on paper; exhibits (data, charts) sit on a
+   full-width black screen. One face, one weight, capitals for system text. Deliberately one theme. */
+:root {
+  color-scheme: light;
+  --ink: #111; --paper: #fff; --gutter: #8a8a8a; --faint: #c9c9c9; --muted: #595959;
+  --hit: #d0141e;
+  --s-base: #a77fc0; --s-lr: #4aa66a; --s-rf: #3f95cc; --s-xgb: #e2643f;
+  --mono: "Source Code Pro", ui-monospace, Menlo, Consolas, monospace;
+  --lh: 1.8;
+}
+* { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/var(--lh) var(--mono);
+  font-variant-numeric: tabular-nums; text-transform: uppercase }
+b, strong, th, h1, h2, h3 { font-weight: 400 }
+a { color: inherit }
+a:hover { background: var(--ink); color: var(--paper); text-decoration: none }
+a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+::selection { background: var(--ink); color: var(--paper) }
+
+.doc { counter-reset: ln; padding-top: 48px }
+.sheet { max-width: 100ch; margin: 0 auto;
+  padding-left: max(64px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)) }
+
+/* every line is numbered, like a printed transcript */
+.l { counter-increment: ln; position: relative; min-height: calc(var(--lh) * 1em);
+  display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 2ch }
+.l::before { content: counter(ln); position: absolute; left: -5ch; width: 3.2ch; text-align: right;
+  font-size: 10px; color: var(--gutter); top: .55em }
+.c { justify-content: center; text-align: center }
+.dim { color: var(--muted) }
+.chip { display: inline-block; background: var(--ink); color: var(--paper); padding: 0 1.5ch; margin: -1px 0 }
+.chip.o { background: none; color: inherit; border: 1px solid var(--ink) }
+.divider > span { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap }
+.kv { display: grid; grid-template-columns: 22ch minmax(0, 1fr); justify-content: start }
+.kv > span:last-child { min-width: 0 }
+
+/* exhibits: the black screen swaps the tokens, so everything inside inverts */
+.screen { color-scheme: dark; --ink: #f2f2f2; --paper: #0a0a0a; --gutter: #747474; --faint: #3d3d3d; --muted: #a6a6a6;
+  background: var(--paper); color: var(--ink); padding: calc(var(--lh) * 1em) 0 calc(var(--lh) * 3em); margin-top: calc(var(--lh) * 1em) }
+figure { margin: .4em 0 .6em; min-width: 0 }
+.scroll { overflow-x: auto }
+
+/* tables: no boxes, columns only */
+table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 1.9 }
+th, td { text-align: left; padding: 0 1.2ch; white-space: nowrap }
+th:first-child, td:first-child { padding-left: 0 }
+th { color: var(--muted) }
+td.num, th.num { text-align: right }
+.inv { background: var(--ink); color: var(--paper); padding: 0 .6ch }
+tr.dimrow td { color: var(--muted) }
+.sw { display: inline-block; width: 2.4ch; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 1ch }
+table.df { font-size: 12px; text-transform: none }
+table.df th { text-transform: none }
+table.df th .grp { display: block; color: var(--gutter); font-size: 10px; line-height: 1.2; text-transform: uppercase }
+table.df td.na { color: var(--gutter) }
+table.df td.idx, table.df th.idx { color: var(--gutter); padding-right: 2ch }
+
+/* text-drawn bar charts */
+.bars { font-size: 13px; line-height: 1.9; overflow-x: auto }
+.bar-row { display: grid; grid-template-columns: var(--lab, 16ch) minmax(0, 1fr) 7ch 11ch; column-gap: 1.5ch; white-space: nowrap }
+.bar-row:hover { background: var(--faint) }
+.bar-row .b { overflow: hidden; letter-spacing: -.02em }
+.bar-row .b i { font-style: normal; color: var(--faint) }
+.bar-row:hover .b i { color: var(--muted) }
+.bar-row.acc .b { color: var(--s-xgb) }
+.bar-row .r { text-align: right } .bar-row .n { text-align: right; color: var(--muted) }
+.bar-head { color: var(--muted) }
+.pred .bar-row { grid-template-columns: 4ch 30ch minmax(0, 1fr) 8ch }
+.pred .bar-row.off { color: var(--muted) }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 4ch }
+.cols > div { min-width: 0 }
+
+/* chart */
+.chart { position: relative }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible }
+.chart text { font-family: var(--mono); font-size: 11px; fill: var(--muted); text-transform: uppercase }
+.chart .grid line { stroke: var(--faint); stroke-dasharray: 1 5 }
+.chart .axis line { stroke: var(--ink); stroke-width: 1 }
+.legend { display: flex; flex-wrap: wrap; gap: 0 3ch; font-size: 12px }
+.legend span { display: inline-flex; align-items: center; white-space: nowrap }
+.tip { position: absolute; pointer-events: none; background: var(--paper); border: 1px solid var(--ink); padding: 4px 1.2ch;
+  font-size: 12px; line-height: 1.6; min-width: 24ch; z-index: 2 }
+
+@media (max-width: 760px) {
+  body { font-size: 13px }
+  .sheet { padding-left: max(40px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+  .l::before { left: -4.4ch }
+  .kv { grid-template-columns: 14ch minmax(0, 1fr) }
+  .cols { grid-template-columns: minmax(0, 1fr) }
+  .pred .bar-row { grid-template-columns: 4ch minmax(0, 1fr) 8ch }
+  .pred .bar-row .b { grid-column: 2 / 4; grid-row: 2 }
+  .bar-row { grid-template-columns: var(--lab-sm, 11ch) minmax(0, 1fr) 6ch } .bar-row .n { display: none }
+  .pred .bar-row .n { display: block }
+}
+</style>
+
+<div class="doc">
+  <div class="sheet">
+    <div class="l">GAMA PROJECT</div>
+    <div class="l">NFL INJURY STUDY</div>
+    <div class="l">SEASONS {{S0}}–{{S1}} · RUN {{GENERATED}}</div>
+    <div class="l"></div>
+    <div class="l"><h1 style="margin:0;font:inherit"><span class="chip">NFL INJURY RISK: WHO GETS HURT NEXT GAME</span></h1></div>
+    <div class="l"></div>
+    <div class="l">{{ROWS}} PLAYER-GAMES. {{INJ}} NEW INJURIES. 3 MODELS AGAINST A BASELINE.</div>
+    <div class="l"></div>
+    <div class="l">BEST: {{BEST_NAME}}, PR-AUC {{BEST_PR}}, {{LIFT_BASE}}X THE BASELINE.</div>
+    <div class="l">FLAG THE RISKIEST 10% OF PLAYERS, CATCH {{BEST_REC}} OF INJURIES.</div>
+    <div class="l"></div>
+    <div class="l"></div>
+    <div class="l c">SPEC</div>
+    <div class="l kv dim"><span>FIELD</span><span>VALUE</span></div>
+    <div class="l kv"><span>ROW</span><span>PLAYER × GAME, ≥1 SNAP</span></div>
+    <div class="l kv"><span>TARGET</span><span>OUT/DOUBTFUL NEXT GAME (NEW INJURY) OR PLACED ON IR</span></div>
+    <div class="l kv"><span>FEATURES</span><span>KNOWN AT KICKOFF · {{N_USED}} OF 22 PREDICTORS · {{N_COLS}} COLUMNS</span></div>
+    <div class="l kv"><span>TUNING</span><span>SEASONS 2019, 2020</span></div>
+    <div class="l kv"><span>TEST</span><span>{{T0}}–{{T1}}, EACH SEASON TRAINED ON PRIOR SEASONS ONLY</span></div>
+    <div class="l kv"><span>METRICS</span><span>PR-AUC · RECALL AND PRECISION AT TOP 10%</span></div>
+    <div class="l kv"><span>BASE RATE</span><span>{{PREV}} PER PLAYER-GAME</span></div>
+    <div class="l kv"><span>SOURCE</span><span><a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">NFLVERSE</a>: INJURY REPORTS, SNAPS, ROSTERS, SCHEDULES, CONTRACTS</span></div>
+    <div class="l"></div>
+    <div class="l c">KNOWN ISSUES</div>
+    <div class="l kv"><span>E01</span><span>NO DATA: RELATIONSHIP STATUS, ETHNICITY, SHOE MODEL</span></div>
+    <div class="l kv"><span>E02</span><span>REPORTED INJURIES ONLY; LAST GAME OF EACH SEASON UNOBSERVED</span></div>
+    <div class="l kv"><span>E03</span><span>INJURY HISTORY STARTS 2009</span></div>
+    <div class="l kv"><span>E04</span><span>PROXIES: COLLEGE → CONFERENCE, USAGE → SNAP SHARE, SALARY → APY</span></div>
+    <div class="l kv"><span>E05</span><span>EXHIBIT D RATES ARE RAW, NOT ADJUSTED</span></div>
+    <div class="l"></div>
+  </div>
+
+  <div class="screen">
+    <div class="sheet">
+      <div class="l c" id="sample">EXHIBIT A: THE DATA</div>
+      <div class="l"><span>{{SAMPLE_CAP}}</span><span>SEASON 2025</span></div>
+      <figure class="scroll"><table class="df" id="sample-tbl"></table></figure>
+      <div class="l dim"><span>#N = PREDICTOR NUMBER</span><span><span class="inv">1</span> = INJURED</span></div>
+      <div class="l"></div>
+      <div class="l divider"><span aria-hidden="true">{{EQ}}</span></div>
+      <div class="l"></div>
+
+      <div class="l c" id="predictors">EXHIBIT B: 22 PREDICTORS</div>
+      <div class="l"><span>Δ = DROP IN XGBOOST PR-AUC WHEN SHUFFLED</span><span>TEST {{T0}}–{{T1}}</span></div>
+      <figure class="bars pred" id="pred"></figure>
+      <div class="l"></div>
+      <div class="l divider"><span aria-hidden="true">{{EQ}}</span></div>
+      <div class="l"></div>
+
+      <div class="l c" id="results">EXHIBIT C: MODEL RESULTS</div>
+      <div class="l"><span>POOLED TEST SEASONS {{T0}}–{{T1}}</span><span>N = {{N_TEST}}</span></div>
+      <figure class="scroll"><table id="leader"></table></figure>
+      <div class="l dim">{{TIE_NOTE}}</div>
+      <div class="l"></div>
+      <div class="l c">PRECISION–RECALL</div>
+      <figure class="chart" id="prc"></figure>
+      <div class="l"></div>
+      <div class="l c">PR-AUC BY SEASON</div>
+      <figure class="scroll"><table id="seasons"></table></figure>
+      <div class="l"></div>
+      <div class="l c">OBSERVED INJURY RATE BY RISK TIER (XGBOOST)</div>
+      <figure class="bars" id="deciles" style="--lab:12ch;--lab-sm:10ch"></figure>
+      <div class="l"></div>
+      <div class="l divider"><span aria-hidden="true">{{EQ}}</span></div>
+      <div class="l"></div>
+
+      <div class="l c" id="signals">EXHIBIT D: RAW INJURY RATES</div>
+      <div class="l"><span>SHARE OF PLAYER-GAMES FOLLOWED BY A NEW INJURY</span><span>{{S0}}–{{S1}}</span></div>
+      <div class="cols">
+        <div><div class="l">INJURY REPORT</div><figure class="bars" id="eda-report" style="--lab:20ch;--lab-sm:14ch"></figure></div>
+        <div><div class="l">POSITION</div><figure class="bars" id="eda-pos" style="--lab:5ch;--lab-sm:5ch"></figure></div>
+        <div><div class="l">AGE</div><figure class="bars" id="eda-age" style="--lab:7ch;--lab-sm:7ch"></figure></div>
+        <div><div class="l">REST DAYS</div><figure class="bars" id="eda-rest" style="--lab:10ch;--lab-sm:10ch"></figure></div>
+        <div><div class="l">SURFACE</div><figure class="bars" id="eda-surf" style="--lab:7ch;--lab-sm:7ch"></figure></div>
+        <div><div class="l">GAME TYPE</div><figure class="bars" id="eda-gt" style="--lab:9ch;--lab-sm:9ch"></figure></div>
+      </div>
+      <div class="l">INJURY TYPE</div>
+      <figure class="bars" id="eda-body" style="--lab:28ch;--lab-sm:14ch"></figure>
+      <div class="l"></div>
+      <div class="l divider"><span aria-hidden="true">{{EQ}}</span></div>
+      <div class="l dim"><span>DATA: NFLVERSE (CC-BY 4.0)</span><span>RUNTIME {{RUNTIME}} · END OF REPORT</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const D = /*DATA*/null;
+const KEYS = ["baseline", "logreg", "rf", "xgb"];
+const COL = { baseline: "var(--s-base)", logreg: "var(--s-lr)", rf: "var(--s-rf)", xgb: "var(--s-xgb)" };
+const DASH = { baseline: "7 5", logreg: "2 4", rf: "10 3 2 3", xgb: "" };
+const SHORT = { baseline: "BASELINE", logreg: "LOG. REG.", rf: "RAND. FOREST", xgb: "XGBOOST" };
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const f4 = x => x.toFixed(4);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const BLOCKS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+function ascii(frac, width) {
+  const cells = Math.max(0, Math.min(1, frac)) * width, full = Math.floor(cells), part = Math.round((cells - full) * 8);
+  return "█".repeat(full) + (part === 8 ? "█" : BLOCKS[part]) + "<i>" + "·".repeat(Math.max(0, width - full - (part ? 1 : 0))) + "</i>";
+}
+const W = () => (window.innerWidth < 760 ? 16 : 32);
+
+function barList(el, rows, opt = {}) {
+  const max = opt.max ?? Math.max(...rows.map(r => r.v)), w = opt.w ?? W();
+  el.innerHTML = (opt.head ? `<div class="bar-row bar-head"><span>${opt.head[0]}</span><span>${opt.head[1]}</span><span class="r">${opt.head[2]}</span><span class="n">${opt.head[3] || ""}</span></div>` : "") +
+    rows.map(r => `<div class="bar-row${r.acc ? " acc" : ""}" title="${esc(r.title || "")}"><span>${esc(r.k)}</span><span class="b">${ascii(r.v / max, w)}</span><span class="r">${r.label}</span><span class="n">${r.n || ""}</span></div>`).join("");
+}
+function edaRate(id, rows) {
+  const top = Math.max(...rows.map(r => r.rate));
+  barList(document.getElementById(id), rows.map(r => ({ k: r.k.toUpperCase(), v: r.rate, label: pct(r.rate), n: "N=" + r.n.toLocaleString(),
+    acc: r.rate === top, title: `${r.inj.toLocaleString()} injuries / ${r.n.toLocaleString()} player-games` })), { max: top * 1.05, w: window.innerWidth < 760 ? 16 : 14 });
+}
+
+function renderSample() {
+  const S = D.sample;
+  const fmt = (v, c) => {
+    if (v === null || v === undefined) return ["NaN", "na"];
+    if (typeof v === "number") return [Number.isInteger(v) && !c.d ? String(v) : v.toFixed(c.d ?? 2), "num"];
+    return [esc(v), ""];
+  };
+  document.getElementById("sample-tbl").innerHTML = `<thead><tr><th class="idx"></th>${S.columns.map(c => `<th class="${c.num ? "num" : ""}"><span class="grp">${c.grp}</span>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>` +
+    S.rows.map(r => `<tr><td class="idx">${r._i}</td>${S.columns.map(c => {
+      const [s, cls] = fmt(r[c.name], c);
+      const v = c.name === "injured" && r.injured ? `<span class="inv">${s}</span>` : s;
+      return `<td class="${cls}">${v}</td>`;
+    }).join("")}</tr>`).join("") + `</tbody>`;
+}
+
+function renderPredictors() {
+  const used = D.predictors.filter(p => p.used), max = Math.max(...used.map(p => p.importance)), w = W();
+  document.getElementById("pred").innerHTML = `<div class="bar-row bar-head"><span>#</span><span>PREDICTOR</span><span>IMPORTANCE</span><span class="r">Δ</span></div>` +
+    D.predictors.map(p => {
+      const n = String(p.num).padStart(2, "0");
+      if (!p.used) return `<div class="bar-row off"><span>[ ]</span><span>${n} ${esc(p.label.toUpperCase())}</span><span class="b">NO DATA</span><span class="r">N/A</span></div>`;
+      return `<div class="bar-row${p.importance === max ? " acc" : ""}" title="${esc(p.features.join(", "))}"><span>[X]</span><span>${n} ${esc(p.label.toUpperCase())}</span><span class="b">${ascii(Math.max(0, p.importance) / max, w)}</span><span class="r">${p.importance >= 0 ? "+" : "−"}${Math.abs(p.importance).toFixed(4)}</span></div>`;
+    }).join("");
+}
+
+function renderLeader() {
+  const best = KEYS.reduce((a, k) => D.models[k].pooled.pr_auc > D.models[a].pooled.pr_auc ? k : a, "baseline");
+  const prev = D.prevalence_test;
+  document.getElementById("leader").innerHTML = `<thead><tr><th>MODEL</th><th class="num">PR-AUC</th><th class="num">95% CI</th><th class="num">× RANDOM</th>
+    <th class="num">RECALL@10%</th><th class="num">PREC@10%</th><th class="num">ROC-AUC</th></tr></thead><tbody>` +
+    KEYS.map(k => { const m = D.models[k], p = m.pooled;
+      return `<tr><td><span class="sw" style="border-color:${COL[k]};border-top-style:${k === "xgb" ? "solid" : "dashed"}"></span>${esc(m.name.toUpperCase())}</td>
+      <td class="num">${k === best ? `<span class="inv">${f4(p.pr_auc)}</span>` : f4(p.pr_auc)}</td><td class="num">${f4(p.pr_auc_ci[0])}–${f4(p.pr_auc_ci[1])}</td><td class="num">${(p.pr_auc / prev).toFixed(2)}×</td>
+      <td class="num">${pct(p.recall_top10)}</td><td class="num">${pct(p.precision_top10)}</td><td class="num">${f4(p.roc_auc)}</td></tr>`; }).join("") +
+    `<tr class="dimrow"><td><span class="sw" style="border-color:var(--muted);border-top-style:dotted"></span>RANDOM</td><td class="num">${f4(prev)}</td><td></td><td class="num">1.00×</td><td class="num">10.0%</td><td class="num">${pct(prev)}</td><td class="num">0.5000</td></tr></tbody>`;
+}
+
+function renderSeasons() {
+  document.getElementById("seasons").innerHTML = `<thead><tr><th>SEASON</th>${KEYS.map(k => `<th class="num">${SHORT[k]}</th>`).join("")}<th class="num">BASE RATE</th><th class="num">INJURIES</th></tr></thead><tbody>` +
+    D.models.xgb.per_season.map((s, i) => { const vals = KEYS.map(k => D.models[k].per_season[i].pr_auc), top = Math.max(...vals);
+      return `<tr><td>${s.season}</td>${vals.map(v => `<td class="num">${v === top ? `<span class="inv">${f4(v)}</span>` : f4(v)}</td>`).join("")}<td class="num">${f4(s.prevalence)}</td><td class="num">${s.injuries}</td></tr>`; }).join("") + `</tbody>`;
+}
+
+function renderDeciles() {
+  const rows = D.calibration_xgb, top = Math.max(...rows.map(r => r.obs));
+  barList(document.getElementById("deciles"), rows.map((r, i) => ({
+    k: i === 9 ? "TOP 10%" : i === 0 ? "BOTTOM 10%" : `TIER ${i + 1}`, v: r.obs, label: pct(r.obs), n: "PRED " + pct(r.pred),
+    acc: i === 9, title: `${r.n.toLocaleString()} player-games · predicted ${pct(r.pred, 2)} · observed ${pct(r.obs, 2)}`
+  })), { max: top * 1.05, head: ["TIER", "OBSERVED", "OBS", "PREDICTED"] });
+}
+
+function renderPR() {
+  const host = document.getElementById("prc");
+  const w = 880, h = 340, m = { l: 48, r: 128, t: 12, b: 40 }, iw = w - m.l - m.r, ih = h - m.t - m.b, ymax = 0.12;
+  const x = r => m.l + r * iw, y = p => m.t + ih - Math.min(p, ymax) / ymax * ih;
+  const ticksY = [0, 0.03, 0.06, 0.09, 0.12], ticksX = [0, .2, .4, .6, .8, 1];
+  const curves = Object.fromEntries(KEYS.map(k => [k, D.models[k].pr_curve.filter(([r]) => r >= 0.05)]));
+  const path = pts => pts.map(([r, p], i) => (i ? "L" : "M") + x(r).toFixed(1) + " " + y(p).toFixed(1)).join("");
+  const prev = D.prevalence_test;
+  const near = (k, r) => curves[k].reduce((a, b) => Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a)[1];
+  const endY = KEYS.map(k => ({ k, yy: y(near(k, 0.3)) })).sort((a, b) => a.yy - b.yy);
+  for (let i = 1; i < endY.length; i++) if (endY[i].yy - endY[i - 1].yy < 14) endY[i].yy = endY[i - 1].yy + 14;
+  host.innerHTML = `<div class="legend">${KEYS.map(k => `<span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="${COL[k]}" stroke-width="${k === "xgb" ? 3 : 2}" stroke-dasharray="${DASH[k]}"/></svg>&nbsp;${esc(D.models[k].name.toUpperCase())}</span>`).join("")}
+    <span><svg width="26" height="8" aria-hidden="true"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1 3"/></svg>&nbsp;RANDOM (${pct(prev, 2)})</span></div>
+  <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Precision-recall curves for four models">
+    <g class="grid">${ticksY.map(t => `<line x1="${m.l}" x2="${m.l + iw}" y1="${y(t)}" y2="${y(t)}"/>`).join("")}${ticksX.map(t => `<line y1="${m.t}" y2="${m.t + ih}" x1="${x(t)}" x2="${x(t)}"/>`).join("")}</g>
+    <g class="axis"><line x1="${m.l}" x2="${m.l + iw}" y1="${m.t + ih}" y2="${m.t + ih}"/><line x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${m.t + ih}"/></g>
+    ${ticksY.map(t => `<text x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${(t * 100).toFixed(0)}%</text>`).join("")}
+    ${ticksX.map(t => `<text x="${x(t)}" y="${m.t + ih + 18}" text-anchor="middle">${(t * 100).toFixed(0)}%</text>`).join("")}
+    <text x="${m.l + iw / 2}" y="${h - 4}" text-anchor="middle">RECALL</text>
+    <text transform="translate(10 ${m.t + ih / 2}) rotate(-90)" text-anchor="middle">PRECISION</text>
+    <line x1="${m.l}" x2="${m.l + iw}" y1="${y(prev)}" y2="${y(prev)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1 3"/>
+    ${KEYS.map(k => `<path d="${path(curves[k])}" fill="none" stroke="${COL[k]}" stroke-width="${k === "xgb" ? 3 : 2}" stroke-dasharray="${DASH[k]}" stroke-linejoin="round"/>`).join("")}
+    ${endY.map(({ k, yy }) => `<text x="${m.l + iw + 8}" y="${yy + 4}" style="fill:var(--ink)">${SHORT[k]} ${pct(near(k, 0.3))}</text>`).join("")}
+    <text x="${m.l + iw + 8}" y="${m.t + 4}" style="font-size:10px">@ 30% RECALL</text>
+    <g id="xh" style="display:none"><line y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink)" stroke-width="1"/></g>
+    <rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>
+  </svg><div class="tip" hidden></div>`;
+  const svg = host.querySelector("svg"), xh = host.querySelector("#xh line"), tip = host.querySelector(".tip"), hit = host.querySelector("#hit");
+  hit.addEventListener("pointermove", ev => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const r = Math.max(0.05, Math.min(1, (pt.matrixTransform(svg.getScreenCTM().inverse()).x - m.l) / iw));
+    xh.parentNode.style.display = ""; xh.setAttribute("x1", x(r)); xh.setAttribute("x2", x(r));
+    tip.innerHTML = `RECALL ${pct(r, 0)}<br>` + KEYS.map(k => `<span class="sw" style="border-color:${COL[k]}"></span>${SHORT[k]} ${pct(near(k, r))}`).join("<br>") + `<br>RANDOM ${pct(prev)}`;
+    tip.hidden = false;
+    const box = host.getBoundingClientRect();
+    tip.style.left = Math.min(Math.max(8, ev.clientX - box.left + 14), box.width - tip.offsetWidth - 8) + "px"; tip.style.top = "40px";
+  });
+  hit.addEventListener("pointerleave", () => { xh.parentNode.style.display = "none"; tip.hidden = true; });
+}
+
+function renderEDA() {
+  const E = D.eda;
+  edaRate("eda-report", E.by_report); edaRate("eda-pos", E.by_position); edaRate("eda-age", E.by_age);
+  edaRate("eda-rest", E.by_rest); edaRate("eda-surf", E.by_surface); edaRate("eda-gt", E.by_game_type);
+  const tot = E.injuries, top = E.body_parts[0].n;
+  barList(document.getElementById("eda-body"), E.body_parts.map((b, i) => ({ k: b.k.toUpperCase(), v: b.n, label: pct(b.n / tot), n: b.n.toLocaleString(), acc: i === 0, title: `${b.n} injuries` })), { max: top * 1.05 });
+}
+
+renderSample(); renderPredictors(); renderLeader(); renderPR(); renderSeasons(); renderDeciles(); renderEDA();
+let lastW = W();
+addEventListener("resize", () => { if (W() !== lastW) { lastW = W(); renderPredictors(); renderDeciles(); renderEDA(); } });
+</script>

@@ -1,0 +1,39 @@
+Build an end-to-end machine learning pipeline to predict per-game injury risk for NFL players, taking the workflow from raw data to final evaluation.
+
+### 1. Feature Engineering
+Engineer the following 22 candidate predictors:
+1. Lifetime injury data
+2. Size (weight, height, BMI, etc.)
+3. Playing field
+4. Position
+5. Team
+6. Opposing team
+7. Age
+8. Time of day
+9. Time of season
+10. Home vs Away
+11. Relationship status
+12. Salary
+13. Career length
+14. College
+15. Turf vs Grass
+16. Time from last game
+17. Ethnic demographics
+18. Average playtime
+19. Playoffs vs Regular season
+20. Distance of away game from home city/stadium
+21. What shoe they wear
+22. Usage rate (per game)
+
+
+### 2. Modeling & Benchmarking
+- Create a baseline injury predictor for reference.
+- Train and benchmark three classifiers across the 22 features:
+  - Logistic Regression
+  - Random Forest
+  - XGBoost
+
+### 3. Validation & Evaluation
+- Validate all three classifiers using season-based splits to prevent data leakage.
+- Compare PR-AUC and recall for each model against the baseline injury predictor.
+- Output a final evaluation summary comparing performance across all models.
